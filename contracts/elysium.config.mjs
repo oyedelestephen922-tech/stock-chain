@@ -34,10 +34,13 @@ export const ASSETS = {
   // Stablecoin used as the quote / collateral asset (was USDG on Robinhood Chain).
   stable: { symbol: 'USDC', address: '' },
   // Wrapped native gas token (was WETH on Robinhood Chain; on Elysium this is WHYPE).
-  wrappedNative: { symbol: 'WHYPE', address: '' },
-  // Uniswap v3 on Elysium.
-  uniswapV3Factory: '',
-  uniswapQuoterV2: '',
+  // Source: the _WETH9 constructor argument of Uniswap's own Elysium deployments (link below).
+  wrappedNative: { symbol: 'WHYPE', address: '0xbA876237B0F021A6c6D852d6c26E107997cC5E81' },
+  // Uniswap v3 on Elysium, from Uniswap's official list:
+  // https://github.com/Uniswap/contracts/blob/main/deployments/99901.md
+  uniswapV3Factory: '0x1707327F626496A7b5b3872e7E4d2879Df7d7a9f',
+  uniswapQuoterV2: '0x204FAca1764B154221e35c0d20aBb3c525710498',
+  uniswapSwapRouter02: '0x2d01411773c8C24805306E89A41F7855C3c4Fe65',
   // Tokenized equities + their price feeds (feed = Chainlink-style AggregatorV3 used by DeStocks).
   equities: [
     { symbol: 'TSLA', name: 'Tesla', address: '', feed: '' },
