@@ -47,7 +47,9 @@ const ERC20 = [{ type: 'function', name: 'balanceOf', stateMutability: 'view', i
 const key = process.env.KEEPER_PRIVATE_KEY;
 if (!key) { console.error('KEEPER_PRIVATE_KEY is not set.'); process.exit(1); }
 const account = privateKeyToAccount(key.startsWith('0x') ? key : `0x${key}`);
-const pub = createPublicClient({ chain: NET.chain, transport: http(NET.rpcUrl, { retryCount: 4, retryDelay: 1500 }) });
+// The public Elysium RPC rate-limits bursts: batch parallel reads into one multicall and retry with backoff.
+const pub = createPublicClient({ chain: NET.chain, transport: http(NET.rpcUrl, { retryCount: 6, retryDelay: 2000, batch: { wait: 50 } }), batch: { multicall: { wait: 50 } } });
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const wallet = createWalletClient({ account, chain: NET.chain, transport: http(NET.rpcUrl) });
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
@@ -188,13 +190,13 @@ async function pass() {
   if (gas === 0n) throw new Error(`The keeper wallet ${account.address} has no HYPE for gas. Send it some HYPE on ${NET.name}.`);
   const maxDev = Number(await read(C.oracle, 'oracle', 'maxDeviationBps'));
   const now = (await pub.getBlock()).timestamp; // chain time, not the machine clock
-  const step = async (name, fn) => { try { await fn(); } catch (e) { failures++; log(`✗ ${name}: ${(e.shortMessage || e.message).split('\n')[0]}`); } };
+  const step = async (name, fn) => { try { await fn(); } catch (e) { failures++; log(`✗ ${name}: ${(e.shortMessage || e.message).split('\n')[0]}${e.details ? ` (${String(e.details).slice(0, 120)})` : ''}`); } };
 
   let prices = {};
   await step('exchange prices', async () => { const r = await exchangePrices(); prices = r.prices; log(`prices from ${r.source}: ${Object.keys(prices).length} stocks`); });
   await step('push prices', () => pushPrices(prices, maxDev, now));
   await step('settlement', () => settle(prices, maxDev, now));
-  for (const [sym, vault] of Object.entries(C.vaults || {})) await step(`${sym} vault`, () => runVault(sym, vault, now));
+  for (const [sym, vault] of Object.entries(C.vaults || {})) { await step(`${sym} vault`, () => runVault(sym, vault, now)); await pause(1500); }
   await step('buyback', buyback);
 }
 
