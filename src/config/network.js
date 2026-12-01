@@ -1,7 +1,7 @@
 // Network configuration is driven by environment variables (see .env.example).
 // Defaults match Elysium mainnet (Kinetiq's L2 for Hyperliquid), chain ID 99901 (0x1863d).
 // Note: an unrelated older chain also called "Elysium" uses chain IDs 1338/1339; this is not that one.
-const env = import.meta.env;
+const env = import.meta.env || {}; // {} when imported from Node scripts
 
 const chainId = Number(env.VITE_CHAIN_ID || 99901);
 const trim = (u) => u.replace(/\/$/, '');

@@ -1,0 +1,14 @@
+# Contract tests: `forge install foundry-rs/forge-std --no-git` once, then `npm run test:contracts`.
+[profile.default]
+src = "contracts"
+test = "contracts/test"
+out = "contracts/out"
+libs = ["lib"]
+solc_version = "0.8.24"
+evm_version = "paris"
+optimizer = true
+optimizer_runs = 200
+skip = ["contracts/legacy-robinhood/**"]
+
+[fuzz]
+runs = 2000

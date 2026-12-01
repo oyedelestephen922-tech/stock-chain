@@ -1,12 +1,12 @@
 import { SectionHead } from './SectionHead';
 
 const POINTS = [
-  'Non-custodial architecture where applicable',
-  'Transparent smart contracts',
-  'On-chain settlement where applicable',
-  'Wallet-based authentication',
+  'Spot trades go straight through Uniswap: no ElyChain contract holds your funds',
+  'Exact approvals only, never unlimited',
+  'Options are fully collateralised: no oracle, no liquidations',
+  'Admins cannot touch collateral or block exercise, cancel or withdraw',
   'No private-key collection, ever',
-  'Auditable transaction history',
+  'Every action is a public transaction on Elysium',
 ];
 
 export function SecuritySection() {
@@ -19,7 +19,7 @@ export function SecuritySection() {
             <li key={p}><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>{p}</li>
           ))}
         </ul>
-        <p className="disclaimer security-note">Smart contracts and tokenized assets carry risk, including bugs, oracle failures, market volatility and loss of funds. Only use what you can afford to lose, and read the docs before you trade.</p>
+        <p className="disclaimer security-note">Smart contracts and tokenized assets carry risk, including smart contract bugs, thin liquidity, market volatility and loss of funds. EQX stock tokens are issued by EQX, which can freeze addresses and pause or upgrade its tokens, and they are not offered to US persons. Only use what you can afford to lose, and read the docs before you trade.</p>
       </div>
     </section>
   );

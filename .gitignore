@@ -3,3 +3,6 @@ dist
 dist-single
 .env
 .env.local
+contracts/out
+/cache
+/lib

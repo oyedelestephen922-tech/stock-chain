@@ -7,9 +7,11 @@
     "preview": "vite preview",
     "build:single": "vite build --mode single",
     "compile": "node contracts/compile.mjs",
+    "test:contracts": "forge test",
+    "test:fork": "node contracts/test/fork-e2e.mjs",
+    "test:swap": "node contracts/test/swap-sim.mjs",
     "deploy:all": "node contracts/compile.mjs && node contracts/deploy-all.mjs",
-    "verify:all": "node contracts/verify-all.mjs",
-    "keeper": "node scripts/keeper.mjs"
+    "verify:all": "node contracts/verify-all.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",
@@ -17,7 +19,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.7.0",
-    "solc": "^0.8.24",
+    "solc": "0.8.24",
     "viem": "^2.57.3",
     "vite": "^5.4.21",
     "vite-plugin-singlefile": "^2.3.3"

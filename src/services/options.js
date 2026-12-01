@@ -1,197 +1,171 @@
-import { encodeFunctionData, parseAbi } from 'viem';
-import { CONTRACTS } from '../config/contracts';
-import { CANONICAL_TOKENS } from '../config/tokens';
-import { ERC20_SELECTORS } from '../abi/erc20';
-import destocksAbi from '../abi/DeStocks.json';
-import { waitForReceipt } from './trade';
-
-export const DESTOCKS_MARKETS = {
-  TSLA: 1,
-  NVDA: 2,
-  AAPL: 3,
-  PLTR: 4,
-  META: 5,
-  GOOGL: 6,
-  SPY: 7,
-};
-
-function padAddress(addr) {
-  return addr.toLowerCase().replace('0x', '').padStart(64, '0');
-}
-
-function padUint256(val) {
-  return BigInt(val).toString(16).padStart(64, '0');
-}
-
 /**
- * Writes an on-chain option offer (Covered Call or Cash-Secured Put) on DeStocks.
+ * ElyOptions client: oracle-free, physically settled, fully collateralised options on EQX stocks.
+ * Strikes and premiums are USDC per ONE whole share; sizes are in shares (8-decimal EQX tokens).
  */
-export async function writeOption({
-  symbol,
-  isCall,
-  strikePriceUSD,
-  expiryTimestamp,
-  size,
-  askPremiumUSD,
-  account,
-  provider,
-  onStatus,
-}) {
-  if (!CONTRACTS.destocks) throw new Error('DeStocks options contract not connected.');
-  const marketId = DESTOCKS_MARKETS[symbol];
-  if (!marketId) throw new Error(`Market for ${symbol} not configured on DeStocks.`);
+import { formatUnits, parseAbi, parseUnits } from 'viem';
+import optionsAbi from '../abi/ElyOptions.json' with { type: 'json' };
+import { CONTRACTS } from '../config/contracts.js';
+import { EQUITY_BY_ADDRESS, EQUITY_BY_SYMBOL, USDC } from '../config/elysium.js';
+import { publicClient as defaultClient } from '../lib/chain.js';
 
-  const equity = CANONICAL_TOKENS[symbol];
-  const usdg = CANONICAL_TOKENS.USDG;
-  if (!equity || !usdg) throw new Error(`Token config missing for ${symbol}.`);
+export const OPTIONS_ABI = optionsAbi;
+const ERC20 = parseAbi([
+  'function allowance(address owner, address spender) view returns (uint256)',
+  'function approve(address spender, uint256 amount) returns (bool)',
+  'function balanceOf(address account) view returns (uint256)',
+]);
 
-  const amountRaw = BigInt(Math.floor(Number(size) * 1e18));
-  const strikeRaw = BigInt(Math.round(Number(strikePriceUSD) * 1e8)); // 8 decimals (matches Chainlink feed)
-  const premiumRaw = BigInt(Math.round(Number(askPremiumUSD) * 1e6)); // 6 decimals USDG
+const addr = (override) => override || CONTRACTS.options;
+const need = (a) => { if (!a) throw new Error('The options contract is not deployed on this network yet.'); return a; };
 
-  if (amountRaw <= 0n) throw new Error('Enter a valid size.');
-
-  // Collateral approval:
-  // - Call: lock underlying equity token
-  // - Put: lock USDG = (amount * strike) / 1e20
-  const collateralToken = isCall ? equity.address : usdg.address;
-  const requiredCollateralRaw = isCall ? amountRaw : (amountRaw * strikeRaw) / 100000000000000000000n;
-
-  onStatus?.(`Checking collateral allowance (${isCall ? symbol : 'USDG'})…`);
-  const allowanceData = `${ERC20_SELECTORS.allowance}${padAddress(account)}${padAddress(CONTRACTS.destocks)}`;
-  const allowanceHex = await provider.request({
-    method: 'eth_call',
-    params: [{ to: collateralToken, data: allowanceData }, 'latest'],
-  });
-  const currentAllowance = BigInt(allowanceHex || '0x0');
-
-  let approvalHash = null;
-  if (currentAllowance < requiredCollateralRaw) {
-    onStatus?.(`Requesting exact approval of collateral…`);
-    const approveData = `${ERC20_SELECTORS.approve}${padAddress(CONTRACTS.destocks)}${padUint256(requiredCollateralRaw)}`;
-    approvalHash = await provider.request({
-      method: 'eth_sendTransaction',
-      params: [{ from: account, to: collateralToken, data: approveData }],
-    });
-    console.log('[Options] Collateral approval submitted:', approvalHash);
-    onStatus?.('Waiting for approval confirmation…');
-    await waitForReceipt(provider, approvalHash);
-  }
-
-  onStatus?.(`Writing ${isCall ? 'Covered Call' : 'Cash-Secured Put'} offer on DeStocks…`);
-  const writeCalldata = encodeFunctionData({
-    abi: destocksAbi,
-    functionName: 'write',
-    args: [marketId, isCall, strikeRaw, BigInt(expiryTimestamp), amountRaw, premiumRaw],
-  });
-
-  const txHash = await provider.request({
-    method: 'eth_sendTransaction',
-    params: [{ from: account, to: CONTRACTS.destocks, data: writeCalldata }],
-  });
-
-  return { success: true, hash: txHash, approvalHash };
+/** Shape an on-chain Offer struct for the UI. */
+function shape(id, o) {
+  const eq = EQUITY_BY_ADDRESS[o.underlying.toLowerCase()];
+  const dec = eq?.decimals ?? 8;
+  const n = (v, d) => Number(formatUnits(v, d));
+  return {
+    id: Number(id),
+    writer: o.writer,
+    underlying: o.underlying,
+    symbol: eq?.symbol ?? 'Unknown',
+    decimals: dec,
+    isCall: o.isCall,
+    cancelled: o.cancelled,
+    reclaimed: o.reclaimed,
+    expiry: Number(o.expiry),
+    strike: n(o.strike, USDC.decimals),
+    premium: n(o.premium, USDC.decimals),
+    amount: n(o.amount, dec),
+    available: n(o.amount - o.sold, dec),
+    sold: n(o.sold, dec),
+    exercised: n(o.exercised, dec),
+    outstanding: n(o.sold - o.exercised, dec),
+    collateral: n(o.collateral, o.isCall ? dec : USDC.decimals),
+    raw: o,
+  };
 }
 
-/**
- * Buys/fills an option offer on DeStocks.
- */
-export async function fillOption({
-  offerId,
-  fillSize,
-  premiumPerUnitUSD,
-  account,
-  provider,
-  onStatus,
-}) {
-  if (!CONTRACTS.destocks) throw new Error('DeStocks options contract not connected.');
-  const usdg = CANONICAL_TOKENS.USDG;
-  const fillAmountRaw = BigInt(Math.floor(Number(fillSize) * 1e18));
-  const premiumPerUnitRaw = BigInt(Math.round(Number(premiumPerUnitUSD) * 1e6));
-  const totalPremiumRaw = (fillAmountRaw * premiumPerUnitRaw) / 1000000000000000000n;
-
-  onStatus?.('Checking USDG premium allowance…');
-  const allowanceData = `${ERC20_SELECTORS.allowance}${padAddress(account)}${padAddress(CONTRACTS.destocks)}`;
-  const allowanceHex = await provider.request({
-    method: 'eth_call',
-    params: [{ to: usdg.address, data: allowanceData }, 'latest'],
-  });
-  const currentAllowance = BigInt(allowanceHex || '0x0');
-
-  let approvalHash = null;
-  if (currentAllowance < totalPremiumRaw) {
-    onStatus?.('Requesting exact approval of premium in USDG…');
-    const approveData = `${ERC20_SELECTORS.approve}${padAddress(CONTRACTS.destocks)}${padUint256(totalPremiumRaw)}`;
-    approvalHash = await provider.request({
-      method: 'eth_sendTransaction',
-      params: [{ from: account, to: usdg.address, data: approveData }],
+/** Newest offers first (up to `limit`), plus the connected account's long positions and credits. */
+export async function loadBook({ account, limit = 100, client = defaultClient, address } = {}) {
+  const at = addr(address);
+  if (!at) return { offers: [], positions: [], credits: [], feeBps: null, paused: null };
+  const [[ids, list], feeBps, paused] = await Promise.all([
+    client.readContract({ address: at, abi: optionsAbi, functionName: 'getOffers', args: [0n, BigInt(limit)] }),
+    client.readContract({ address: at, abi: optionsAbi, functionName: 'feeBps' }),
+    client.readContract({ address: at, abi: optionsAbi, functionName: 'paused' }),
+  ]);
+  const offers = ids.map((id, i) => shape(id, list[i]));
+  let positions = [];
+  let credits = [];
+  if (account) {
+    const longs = await client.multicall({
+      contracts: ids.map((id) => ({ address: at, abi: optionsAbi, functionName: 'longOf', args: [id, account] })),
+      allowFailure: false,
     });
-    console.log('[Options] Premium approval submitted:', approvalHash);
-    onStatus?.('Waiting for approval confirmation…');
-    await waitForReceipt(provider, approvalHash);
+    positions = offers
+      .map((o, i) => ({ ...o, long: Number(formatUnits(longs[i], o.decimals)), longRaw: longs[i] }))
+      .filter((o) => o.longRaw > 0n);
+    const tokens = [USDC, ...Object.values(EQUITY_BY_SYMBOL)];
+    const amounts = await client.multicall({
+      contracts: tokens.map((t) => ({ address: at, abi: optionsAbi, functionName: 'credit', args: [t.address, account] })),
+      allowFailure: false,
+    });
+    credits = tokens.map((t, i) => ({ token: t, raw: amounts[i], amount: Number(formatUnits(amounts[i], t.decimals)) })).filter((c) => c.raw > 0n);
   }
-
-  onStatus?.('Filling option offer on DeStocks…');
-  const fillCalldata = encodeFunctionData({
-    abi: destocksAbi,
-    functionName: 'fill',
-    args: [BigInt(offerId), fillAmountRaw],
-  });
-
-  const txHash = await provider.request({
-    method: 'eth_sendTransaction',
-    params: [{ from: account, to: CONTRACTS.destocks, data: fillCalldata }],
-  });
-
-  return { success: true, hash: txHash, approvalHash };
+  return { offers, positions, credits, feeBps: Number(feeBps), paused };
 }
 
-/**
- * Loads recent on-chain options offers from DeStocks.
- */
-export async function getRecentOffers(provider) {
-  if (!CONTRACTS.destocks || !provider) return [];
-  try {
-    const helperAbi = parseAbi([
-      'function offerCount() view returns (uint256)',
-      'function offers(uint256) view returns (uint32 marketId, bool isCall, uint256 strike, uint256 expiry, uint256 amount, uint256 remainingAmount, uint256 premiumPerUnit, address writer, bool cancelled)',
-    ]);
+async function ensureAllowance({ token, amount, walletClient, client, spender, onStatus }) {
+  const owner = walletClient.account.address;
+  const bal = await client.readContract({ address: token.address, abi: ERC20, functionName: 'balanceOf', args: [owner] });
+  if (bal < amount) throw new Error(`Not enough ${token.symbol}: need ${formatUnits(amount, token.decimals)}, have ${formatUnits(bal, token.decimals)}.`);
+  const cur = await client.readContract({ address: token.address, abi: ERC20, functionName: 'allowance', args: [owner, spender] });
+  if (cur >= amount) return null;
+  onStatus?.(`Approve exactly ${formatUnits(amount, token.decimals)} ${token.symbol} in your wallet…`);
+  const hash = await walletClient.writeContract({ address: token.address, abi: ERC20, functionName: 'approve', args: [spender, amount] });
+  onStatus?.('Waiting for the approval to confirm…');
+  const r = await client.waitForTransactionReceipt({ hash });
+  if (r.status !== 'success') throw new Error('The approval reverted.');
+  return hash;
+}
 
-    const countData = encodeFunctionData({ abi: helperAbi, functionName: 'offerCount' });
-    const countHex = await provider.request({
-      method: 'eth_call',
-      params: [{ to: CONTRACTS.destocks, data: countData }, 'latest'],
-    });
-    const totalOffers = Number(BigInt(countHex || '0'));
-    if (totalOffers === 0) return [];
+async function send({ walletClient, client, address, functionName, args, onStatus }) {
+  const account = walletClient.account;
+  // Simulate first: reverts surface with the contract's error name before any gas is spent.
+  const { request } = await client.simulateContract({ account, address, abi: optionsAbi, functionName, args });
+  onStatus?.('Confirm in your wallet…');
+  const hash = await walletClient.writeContract(request);
+  onStatus?.('Waiting for confirmation…');
+  const r = await client.waitForTransactionReceipt({ hash });
+  if (r.status !== 'success') throw new Error('The transaction reverted on-chain.');
+  return { hash, receipt: r };
+}
 
-    const offers = [];
-    const symbolMap = { 1: 'TSLA', 2: 'NVDA', 3: 'AAPL', 4: 'PLTR', 5: 'META', 6: 'GOOGL', 7: 'SPY' };
+const ceilDiv = (a, b) => (a === 0n ? 0n : (a - 1n) / b + 1n);
 
-    for (let i = totalOffers; i >= Math.max(1, totalOffers - 10); i--) {
-      try {
-        const offData = encodeFunctionData({
-          abi: helperAbi,
-          functionName: 'offers',
-          args: [BigInt(i)],
-        });
-        const offHex = await provider.request({
-          method: 'eth_call',
-          params: [{ to: CONTRACTS.destocks, data: offData }, 'latest'],
-        });
-        // Parse offer if valid
-        if (offHex && offHex.length >= 66) {
-          offers.push({
-            id: i,
-            symbol: symbolMap[1] || 'TSLA',
-            isCall: true,
-          });
-        }
-      } catch {}
-    }
-    return offers;
-  } catch (err) {
-    console.error('Error loading options offers:', err);
-    return [];
+/** Collateral a writer locks: shares for a call, strike x size in USDC (rounded up) for a put. */
+export function collateralFor({ symbol, isCall, strike, size }) {
+  const eq = EQUITY_BY_SYMBOL[symbol];
+  const amount = parseUnits(String(size), eq.decimals);
+  const strikeRaw = parseUnits(String(strike), USDC.decimals);
+  return isCall
+    ? { token: eq, raw: amount }
+    : { token: USDC, raw: ceilDiv(amount * strikeRaw, 10n ** BigInt(eq.decimals)) };
+}
+
+export async function writeOffer({ symbol, isCall, strike, premium, size, expiry, walletClient, client = defaultClient, address, onStatus }) {
+  const at = need(addr(address));
+  const eq = EQUITY_BY_SYMBOL[symbol];
+  const amount = parseUnits(String(size), eq.decimals);
+  const strikeRaw = parseUnits(String(strike), USDC.decimals);
+  const premiumRaw = parseUnits(String(premium), USDC.decimals);
+  if (amount <= 0n || strikeRaw <= 0n) throw new Error('Enter a size and a strike above zero.');
+  const col = collateralFor({ symbol, isCall, strike, size });
+  const approvalHash = await ensureAllowance({ token: col.token, amount: col.raw, walletClient, client, spender: at, onStatus });
+  const res = await send({ walletClient, client, address: at, functionName: 'write', args: [eq.address, isCall, strikeRaw, BigInt(expiry), amount, premiumRaw], onStatus });
+  return { ...res, approvalHash };
+}
+
+export async function buyOffer({ offer, size, walletClient, client = defaultClient, address, onStatus }) {
+  const at = need(addr(address));
+  const amount = parseUnits(String(size), offer.decimals);
+  if (amount <= 0n) throw new Error('Enter a size above zero.');
+  const [due] = await client.readContract({ address: at, abi: optionsAbi, functionName: 'quotePremium', args: [BigInt(offer.id), amount] });
+  const approvalHash = due > 0n ? await ensureAllowance({ token: USDC, amount: due, walletClient, client, spender: at, onStatus }) : null;
+  const res = await send({ walletClient, client, address: at, functionName: 'buy', args: [BigInt(offer.id), amount, due], onStatus });
+  return { ...res, approvalHash };
+}
+
+export async function exerciseOffer({ offer, size, walletClient, client = defaultClient, address, onStatus }) {
+  const at = need(addr(address));
+  const amount = parseUnits(String(size), offer.decimals);
+  if (amount <= 0n) throw new Error('Enter a size above zero.');
+  const value = await client.readContract({ address: at, abi: optionsAbi, functionName: 'quoteExercise', args: [BigInt(offer.id), amount] });
+  // Call: holder pays the strike in USDC. Put: holder delivers the shares.
+  const pay = offer.isCall ? { token: USDC, raw: value } : { token: EQUITY_BY_ADDRESS[offer.underlying.toLowerCase()], raw: amount };
+  const approvalHash = await ensureAllowance({ token: pay.token, amount: pay.raw, walletClient, client, spender: at, onStatus });
+  const res = await send({ walletClient, client, address: at, functionName: 'exercise', args: [BigInt(offer.id), amount], onStatus });
+  return { ...res, approvalHash };
+}
+
+export const cancelOffer = ({ offer, walletClient, client = defaultClient, address, onStatus }) =>
+  send({ walletClient, client, address: need(addr(address)), functionName: 'cancel', args: [BigInt(offer.id)], onStatus });
+
+export const reclaimOffer = ({ offer, walletClient, client = defaultClient, address, onStatus }) =>
+  send({ walletClient, client, address: need(addr(address)), functionName: 'reclaim', args: [BigInt(offer.id)], onStatus });
+
+export const withdrawCredit = ({ token, walletClient, client = defaultClient, address, onStatus }) =>
+  send({ walletClient, client, address: need(addr(address)), functionName: 'withdraw', args: [token.address], onStatus });
+
+/** Upcoming Friday 20:00 UTC expiries (after US close), skipping any less than 2 hours away. */
+export function expiryChoices(count = 6, now = Date.now()) {
+  const out = [];
+  const d = new Date(now);
+  d.setUTCHours(20, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() + ((5 - d.getUTCDay() + 7) % 7));
+  while (out.length < count) {
+    if (d.getTime() - now > 2 * 3600e3) out.push(Math.floor(d.getTime() / 1000));
+    d.setUTCDate(d.getUTCDate() + 7);
   }
+  return out;
 }

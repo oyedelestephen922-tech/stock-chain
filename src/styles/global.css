@@ -376,8 +376,8 @@ main:focus { outline: none; }
 .chart-line { stroke-dasharray: 3000; stroke-dashoffset: 3000; animation: draw 1.4s var(--ease) forwards; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 
-.trade-panel { padding: 20px; display: grid; gap: 16px; border-bottom: 1px solid var(--line); }
-.field { display: grid; gap: 6px; }
+.trade-panel { padding: 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; border-bottom: 1px solid var(--line); }
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .field-label { font-size: 12px; color: var(--text-faint); }
 .field select, .field-amount { height: 46px; background: var(--bg-inset); border: 1px solid var(--line); border-radius: var(--radius-sharp); }
 .field select { padding: 0 12px; width: 100%; appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--text-dim) 50%), linear-gradient(135deg, var(--text-dim) 50%, transparent 50%); background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
@@ -541,3 +541,61 @@ main:focus { outline: none; }
 [data-motion='reduced'] .ticker-track { animation: none !important; }
 [data-motion='reduced'] .ticker-row[aria-hidden] { display: none; }
 [data-motion='reduced'] .logo-sweep { display: none; }
+
+/* ── On-chain price line on market cards ─────────────────────────────── */
+.market-onchain { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 12.5px; color: var(--text-dim); margin-top: -6px; }
+.market-onchain > span:first-child { color: var(--text-faint); text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+
+/* ── Trade panel: pool vs exchange price, live status, tx link ───────── */
+.trade-prices { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-sharp); background: var(--bg-inset); }
+.trade-prices > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 13px; }
+.trade-prices > div > span:first-child { color: var(--text-faint); display: inline-flex; gap: 6px; align-items: center; }
+.trade-prices strong { font-size: 20px; font-weight: 600; }
+.note-live { color: var(--accent); font-weight: 500; }
+.tx-link { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; word-break: break-all; font-size: 14px; }
+
+/* ── Options ─────────────────────────────────────────────────────────── */
+.panel { padding: 22px; border: 1px solid var(--line); border-radius: var(--radius-soft); background: var(--bg-panel); }
+.eyebrow { font-size: 11.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.opt { display: grid; gap: 20px; }
+.opt-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 18px 32px; align-items: flex-start; }
+.opt-title { font-family: var(--font-display); font-size: clamp(24px, 3vw, 32px); margin-bottom: 6px; }
+.opt-facts { display: grid; gap: 6px; font-size: 13px; min-width: 220px; }
+.opt-facts div { display: flex; justify-content: space-between; gap: 16px; }
+.opt-facts dt { color: var(--text-faint); }
+.opt-facts a { color: var(--accent); }
+.opt-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: center; }
+.opt-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.field-inline select { height: 40px; padding: 0 34px 0 12px; background: var(--bg-inset); border: 1px solid var(--line); border-radius: var(--radius-sharp); }
+.opt-spot { font-size: 13px; color: var(--text-dim); }
+.opt-result { font-size: 14px; padding: 10px 14px; border-radius: var(--radius-sharp); border: 1px solid var(--line); }
+.opt-result.is-ok { border-color: color-mix(in srgb, var(--up) 45%, transparent); color: var(--up); }
+.opt-result.is-err { border-color: color-mix(in srgb, var(--down) 45%, transparent); color: var(--down); }
+.opt-result a { color: inherit; text-decoration: underline; }
+.opt-table { border: 1px solid var(--line); border-radius: var(--radius-soft); overflow: hidden; }
+.opt-row { display: grid; grid-template-columns: 1.1fr 1.4fr 1fr 1fr .8fr 1.8fr; gap: 12px; align-items: center; padding: 12px 16px; font-size: 14px; }
+.opt-row + .opt-row { border-top: 1px solid var(--line); }
+.opt-row-head { font-size: 12px; color: var(--text-faint); background: var(--bg-inset); }
+.opt-row small, .opt-line small { display: block; font-size: 11.5px; margin-top: 2px; }
+.opt-buy { display: flex; gap: 8px; align-items: center; }
+.opt-buy input { width: 96px; height: 38px; padding: 0 10px; background: var(--bg-inset); border: 1px solid var(--line); border-radius: var(--radius-sharp); font-variant-numeric: tabular-nums; }
+.opt-buy .btn, .opt-line .btn { min-height: 38px; white-space: nowrap; }
+.opt-write { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.opt-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.opt-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.opt-steps { margin-top: 8px; flex-wrap: wrap; }
+.opt-sub { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+.opt-mine { display: grid; gap: 16px; }
+.opt-line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 16px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.opt-line:first-of-type { border-top: 0; }
+.opt-explain h3 { font-family: var(--font-display); font-size: 22px; margin-bottom: 14px; }
+.opt-explain-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.opt-explain h4 { font-size: 14px; margin-bottom: 6px; color: var(--accent); }
+.opt-explain p { font-size: 13.5px; color: var(--text-dim); line-height: 1.6; }
+@media (max-width: 900px) {
+  .opt-write, .opt-explain-grid { grid-template-columns: 1fr; }
+  .opt-row { grid-template-columns: 1fr 1fr; }
+  .opt-row-head { display: none; }
+  .opt-row .opt-buy { grid-column: 1 / -1; }
+}
+@media (max-width: 480px) { .opt-two { grid-template-columns: 1fr; } .opt-buy { flex-wrap: wrap; } .opt-buy input { flex: 1; } }

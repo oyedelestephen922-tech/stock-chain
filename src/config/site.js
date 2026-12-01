@@ -12,5 +12,4 @@ const marketEnv = (env.VITE_MARKET_API_URL || '').trim();
 
 export const API = {
   market: marketEnv === 'demo' ? '' : (marketEnv || '/api').replace(/\/$/, ''),
-  protocol: (env.VITE_PROTOCOL_API_URL || '').replace(/\/$/, ''),
 };

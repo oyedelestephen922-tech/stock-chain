@@ -6,9 +6,10 @@
 import { alpaca, alpacaConfigured } from './providers/alpaca.js';
 import { yahoo } from './providers/yahoo.js';
 
+// The stocks with an EQX token on Elysium (see src/config/elysium.js).
 export const SYMBOLS = [
-  ['TSLA', 'Tesla'], ['NVDA', 'NVIDIA'], ['AAPL', 'Apple'], ['PLTR', 'Palantir'],
-  ['META', 'Meta Platforms'], ['GOOGL', 'Alphabet'], ['SPY', 'S&P 500 ETF'],
+  ['TSLA', 'Tesla'], ['NVDA', 'NVIDIA'], ['AAPL', 'Apple'], ['MSFT', 'Microsoft'],
+  ['AMZN', 'Amazon'], ['META', 'Meta Platforms'], ['GOOGL', 'Alphabet'], ['SPY', 'S&P 500 ETF'],
 ];
 
 const provider = () => (alpacaConfigured() ? alpaca : yahoo);

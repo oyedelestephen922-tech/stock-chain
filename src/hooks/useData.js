@@ -1,10 +1,10 @@
 import { useAsync } from './useAsync';
 import { marketProvider } from '../services/marketData';
 import { getNetworkStatus } from '../services/rpc';
-import { getPlatformStats, getVaults } from '../services/protocol';
+import { getPoolPrices } from '../services/trade';
 
 export const useMarkets = () => useAsync(() => marketProvider.getMarkets(), [], { intervalMs: marketProvider.source === 'api' ? 15000 : 0 });
 export const useHistory = (symbol, range) => useAsync(() => marketProvider.getHistory(symbol, range), [symbol, range]);
 export const useNetworkStatus = () => useAsync(() => getNetworkStatus(), [], { intervalMs: 12000 });
-export const useVaults = () => useAsync(() => getVaults(), []);
-export const usePlatformStats = () => useAsync(() => getPlatformStats(), []);
+// Mid price of every EQX/USDC Uniswap v4 pool, read straight from the chain.
+export const useOnchainPrices = () => useAsync(() => getPoolPrices(), [], { intervalMs: 15000 });

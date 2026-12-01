@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useHistory, useMarkets } from '../hooks/useData';
+import { EQUITIES } from '../config/elysium';
+import { useHistory, useMarkets, useOnchainPrices } from '../hooks/useData';
 import { fmtPct, fmtUsd } from '../utils/format';
 import { DemoBadge } from './DemoBadge';
 import { PriceChart } from './PriceChart';
@@ -10,7 +11,10 @@ const RANGES = ['1H', '1D', '1W', '1M'];
 
 export function TradingTerminal({ symbol: initial }) {
   const { data, loading, error } = useMarkets();
-  const markets = data?.markets || [];
+  const pools = useOnchainPrices();
+  const px = (m) => m?.price ?? pools.data?.[m?.symbol]?.price;
+  // Trading is on-chain, so it keeps working when the exchange-price API is down.
+  const markets = data?.markets?.length ? data.markets : EQUITIES.map((e) => ({ symbol: e.symbol, name: e.name, price: null, change24h: null }));
   const [symbol, setSymbolState] = useState(initial || 'NVDA');
   const [range, setRange] = useState('1D');
   const [mode, setMode] = useState('line');
@@ -30,8 +34,7 @@ export function TradingTerminal({ symbol: initial }) {
     window.history.replaceState(null, '', `#/trade/${s}`);
   };
 
-  if (loading && !data) return <div className="terminal-loading">Loading terminal…</div>;
-  if (error && !data) return <div className="empty">Market data unavailable: {error.message}</div>;
+  if (loading && !data && !error) return <div className="terminal-loading">Loading terminal…</div>;
 
   return (
     <div className="terminal">
@@ -42,7 +45,7 @@ export function TradingTerminal({ symbol: initial }) {
             <li key={m.symbol}>
               <button className={m.symbol === market?.symbol ? 'is-on' : ''} onClick={() => setSymbol(m.symbol)} aria-current={m.symbol === market?.symbol}>
                 <span className="ta-sym">{m.symbol}<small>{m.name}</small></span>
-                <span className="ta-px tabular">{fmtUsd(m.price)}<small className={m.change24h >= 0 ? 'txt-up' : 'txt-down'}>{fmtPct(m.change24h)}</small></span>
+                <span className="ta-px tabular">{fmtUsd(px(m))}<small className={m.change24h >= 0 ? 'txt-up' : 'txt-down'}>{fmtPct(m.change24h)}</small></span>
               </button>
             </li>
           ))}
@@ -54,7 +57,7 @@ export function TradingTerminal({ symbol: initial }) {
           <div>
             <h2 className="term-sym">{market?.symbol} <span>{market?.name}</span></h2>
             <p className="term-px">
-              <span className="tabular">{fmtUsd(market?.price)}</span>
+              <span className="tabular">{fmtUsd(px(market))}</span>
               <span className={`tabular ${market?.change24h >= 0 ? 'txt-up' : 'txt-down'}`}>{fmtPct(market?.change24h)}</span>
               {demo && <DemoBadge />}
             </p>
@@ -69,6 +72,7 @@ export function TradingTerminal({ symbol: initial }) {
             </div>
           </div>
         </header>
+        {error && !data && <p className="note">Exchange prices are unavailable right now ({error.message}). On-chain quotes and trading still work.</p>}
         {history.error ? (
           <div className="chart-empty">Price history unavailable.</div>
         ) : (

@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { usePlatformStats } from '../hooks/useData';
-import { fmtCompactUsd } from '../utils/format';
+import optionsAbi from '../abi/ElyOptions.json';
+import { CONTRACTS } from '../config/contracts';
+import { EQUITIES } from '../config/elysium';
+import { NETWORK } from '../config/network';
+import { useAsync } from '../hooks/useAsync';
+import { useNetworkStatus, useOnchainPrices } from '../hooks/useData';
+import { publicClient } from '../lib/chain';
 
 function CountUp({ value, format }) {
   const [n, setN] = useState(0);
@@ -18,26 +23,29 @@ function CountUp({ value, format }) {
   return value == null ? '--' : format(n);
 }
 
-/** Platform metrics. Only real backend values are shown; otherwise "--". */
+/** Live on-chain figures only. Anything we cannot read from the chain is not shown. */
 export function StatsSection() {
-  const { data } = usePlatformStats();
+  const net = useNetworkStatus();
+  const pools = useOnchainPrices();
+  const book = useAsync(() => (CONTRACTS.options ? publicClient.readContract({ address: CONTRACTS.options, abi: optionsAbi, functionName: 'offerCount' }).then(Number) : Promise.resolve(null)), [], { intervalMs: 30000 });
+  const livePools = pools.data ? Object.values(pools.data).filter((p) => p.liquidity > 0n).length : null;
   const stats = [
-    { label: 'Markets', value: data?.markets, format: (n) => Math.round(n).toString() },
-    { label: 'On-chain volume', value: data?.volume, format: fmtCompactUsd },
-    { label: 'Total value locked', value: data?.tvl, format: fmtCompactUsd },
-    { label: 'Active users', value: data?.users, format: (n) => Math.round(n).toLocaleString() },
+    { label: 'EQX stocks listed', value: EQUITIES.length, format: (n) => Math.round(n).toString() },
+    { label: 'Pools with live liquidity', value: livePools, format: (n) => Math.round(n).toString() },
+    { label: 'Option offers written', value: book.data, format: (n) => Math.round(n).toLocaleString(), empty: CONTRACTS.options ? '--' : 'Soon' },
+    { label: `${NETWORK.name} block`, value: net.data?.blockNumber, format: (n) => Math.round(n).toLocaleString() },
   ];
   return (
-    <section className="stats" aria-label="Platform metrics">
+    <section className="stats" aria-label="On-chain metrics">
       <div className="wrap stats-inner">
         {stats.map((s) => (
           <div key={s.label} className="stat">
-            <span className="stat-value tabular"><CountUp value={s.value} format={s.format} /></span>
+            <span className="stat-value tabular">{s.value == null ? (s.empty || '--') : <CountUp value={s.value} format={s.format} />}</span>
             <span className="stat-label">{s.label}</span>
           </div>
         ))}
       </div>
-      {data?.source !== 'api' && <p className="wrap stats-note">Metrics appear once the protocol backend is connected.</p>}
+      <p className="wrap stats-note">Read live from {NETWORK.name}: the Uniswap v4 pools, the options contract and the latest block.</p>
     </section>
   );
 }

@@ -1,18 +1,20 @@
 import { CONTRACT_LIST } from '../config/contracts';
+import { UNISWAP } from '../config/elysium';
 import { NETWORK, explorerAddressUrl } from '../config/network';
 import { shortAddress } from '../utils/format';
 import { SectionHead } from './SectionHead';
 
 const PILLARS = [
-  { title: 'Smart contracts', body: 'Trading and vault logic lives in contracts anyone can read.' },
-  { title: 'Verified source', body: 'Contract source is published and verified on the explorer before launch.' },
-  { title: 'On-chain transactions', body: 'Every trade and deposit leaves a public, permanent record.' },
-  { title: 'Transparent fees', body: 'Fees are shown before you sign and enforced by contract code.' },
-  { title: 'Oracle and data', body: 'Price sources are named in the docs, with their update rules.' },
-];
+  { title: 'No middleman for spot', body: 'Trades go straight to Uniswap’s own v4 contracts. No ElyChain contract touches your funds.' },
+  { title: 'Verified source', body: 'ElyOptions is published and verified on the explorer, with its tests in the repository.' },
+  { title: 'No oracle to trust', body: 'Options settle by delivery at the strike. No price feed can be stale or pushed.' },
+  { title: 'Capped fees', body: 'The options fee is read from the contract and hard-capped at 2% of premium in code.' },
+  { title: 'Exact approvals', body: 'You approve exactly what each action needs. Never unlimited.' },
+]
 
 export function Transparency() {
-  const deployed = CONTRACT_LIST.filter((c) => c.address);
+  const rows = [...CONTRACT_LIST, { key: 'ur', label: 'Uniswap Universal Router', address: UNISWAP.universalRouter }, { key: 'p2', label: 'Uniswap Permit2', address: UNISWAP.permit2 }];
+  const deployed = rows.filter((c) => c.address);
   return (
     <section className="section section-verify" aria-labelledby="verify-title">
       <div className="wrap verify">
@@ -31,7 +33,7 @@ export function Transparency() {
             {PILLARS.map((p) => <li key={p.title}><h3>{p.title}</h3><p>{p.body}</p></li>)}
           </ul>
           <div className="contract-table" role="table" aria-label="Deployed contracts">
-            {CONTRACT_LIST.map((c) => (
+            {rows.map((c) => (
               <div key={c.key} role="row" className="contract-row">
                 <span role="cell">{c.label}</span>
                 <span role="cell" className={c.address ? 'tabular' : 'dim'}>
