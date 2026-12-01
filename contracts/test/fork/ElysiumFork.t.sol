@@ -60,9 +60,9 @@ contract LiquidityHelper {
 contract ElysiumForkTest is Test {
     address constant USDC = 0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65;
     address constant POOL_MANAGER = 0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1;
-    address constant STATE_VIEW = 0x27ed73ae0652fdcf71d6793412a7525f32be9dfe;
-    address constant V4_QUOTER = 0x379f556c5a748bd7cc9baf0f7a344094ac1814f5;
-    address constant ROUTER = 0xa13f7611115752deb2b13813bdde16a5073e4b45;
+    address constant STATE_VIEW = 0x27eD73aE0652fdCf71d6793412A7525f32bE9dfE;
+    address constant V4_QUOTER = 0x379F556c5a748BD7Cc9baF0F7A344094Ac1814f5;
+    address constant ROUTER = 0xA13f7611115752DEB2B13813BDDE16A5073e4b45;
     address constant PERMIT2 = 0x000000000022D473030F116dDEE9F6B43aC78BA3;
     address constant EQTSLA = 0x7559191F12413d122493Fe43dE6d0B4544C6579F;
     address constant TSLA_HOOK = 0x7f66f32A7DA585A8d59617A84D98414bc2d1bDE3;
