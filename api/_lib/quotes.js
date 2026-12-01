@@ -12,7 +12,23 @@ export const SYMBOLS = [
   ['AMZN', 'Amazon'], ['META', 'Meta Platforms'], ['GOOGL', 'Alphabet'], ['SPY', 'S&P 500 ETF'],
 ];
 
-const provider = () => (alpacaConfigured() ? alpaca : yahoo);
+// Alpaca first when keys are set; if Alpaca fails (bad or revoked keys, outage, rate limit) fall back
+// to Yahoo so prices never go dark. The failure is logged server-side and reported as `warning`.
+const providers = () => (alpacaConfigured() ? [alpaca, yahoo] : [yahoo]);
+
+async function withFallback(fn) {
+  let firstError;
+  for (const p of providers()) {
+    try {
+      const out = await fn(p);
+      return { p, out, warning: p !== alpaca && firstError ? `Alpaca unavailable (${firstError.message}); using ${p.name}` : null };
+    } catch (e) {
+      if (p === alpaca) { console.error('[markets] Alpaca failed, falling back:', e.message); }
+      firstError = firstError || e;
+    }
+  }
+  throw firstError;
+}
 
 const cache = new Map();
 function cached(key, ttl, fn) {
@@ -24,19 +40,23 @@ function cached(key, ttl, fn) {
 }
 
 export function getMarkets() {
-  const p = provider();
-  return cached(`m:${p.name}`, 15_000, async () => {
-    const markets = await p.quotes(SYMBOLS);
-    if (!markets.length) throw new Error('No market data returned');
-    return { source: p.name, markets, updatedAt: new Date().toISOString() };
+  return cached('m', 15_000, async () => {
+    const { p, out, warning } = await withFallback(async (prov) => {
+      const markets = await prov.quotes(SYMBOLS);
+      if (!markets.length) throw new Error('No market data returned');
+      return markets;
+    });
+    return { source: p.name, markets: out, updatedAt: new Date().toISOString(), ...(warning ? { warning } : {}) };
   });
 }
 
 export function getHistory(symbol, rangeKey = '1D') {
   const sym = String(symbol || '').toUpperCase();
   if (!SYMBOLS.some(([s]) => s === sym)) return Promise.reject(Object.assign(new Error('Unknown symbol'), { status: 404 }));
-  const p = provider();
-  return cached(`h:${p.name}:${sym}:${rangeKey}`, 30_000, async () => ({ source: p.name, candles: await p.history(sym, rangeKey) }));
+  return cached(`h:${sym}:${rangeKey}`, 30_000, async () => {
+    const { p, out } = await withFallback((prov) => prov.history(sym, rangeKey));
+    return { source: p.name, candles: out };
+  });
 }
 
 /** Plain Node (req, res) handler shared by Vercel and the Vite dev server. */

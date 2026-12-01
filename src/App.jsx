@@ -16,7 +16,7 @@ const Docs = lazy(() => import('./pages/Docs'));
 const Legal = lazy(() => import('./pages/Legal'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
-const TITLES = { home: 'Markets, connected on-chain', markets: 'Markets', trade: 'Trade', vaults: 'Vaults', borrow: 'Borrow', options: 'Options Terminal', docs: 'Docs', terms: 'Terms', privacy: 'Privacy' };
+const TITLES = { home: 'Markets, connected on-chain', markets: 'Markets', trade: 'Trade', vaults: 'Vaults', borrow: 'Borrow', options: 'Options', docs: 'Docs', terms: 'Terms', privacy: 'Privacy' };
 
 export default function App() {
   const route = useRoute();

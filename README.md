@@ -1,5 +1,7 @@
 # ElyChain
 
+Live at **https://www.elychain.lol**
+
 Tokenized stocks on Elysium, Kinetiq's L2 for Hyperliquid (chain ID 99901, gas token HYPE).
 
 - **Spot:** buy and sell eight EQX stock tokens (TSLA, NVDA, AAPL, MSFT, AMZN, META, GOOGL, SPY) against USDC,
