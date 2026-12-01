@@ -21,13 +21,20 @@ if (!fs.existsSync(recordPath)) {
 }
 const record = JSON.parse(fs.readFileSync(recordPath, 'utf8'));
 const COMPILER = 'v' + require('solc').version().replace(/\.Emscripten.*$/, ''); // v0.8.24+commit.e11b9ed9
-const input = solcInput({ eol: record.sourceLineEndings || 'lf' });
 const API = NET.explorerApiUrl;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const targets = [{ name: 'ElyOptions', file: 'ElyOptions.sol', address: record.contracts.options.address }];
+// Every contract in the deployment record, with the line endings it was compiled with.
+const targets = Object.entries(record.constructorArgs).map(([address, c]) => ({
+  name: c.name,
+  label: c.label || c.name,
+  file: `${c.name}.sol`,
+  address,
+  eol: c.eol || record.sourceLineEndings || 'lf',
+}));
 
 async function verify(t) {
+  const input = solcInput({ eol: t.eol });
   const ctor = record.constructorArgs[t.address.toLowerCase()]?.args || '';
   const form = new URLSearchParams({
     module: 'contract',
@@ -61,15 +68,16 @@ async function main() {
   let failed = 0;
   for (const t of targets) {
     try {
-      console.log(`✅ ${t.name} ${t.address}: ${await verify(t)}`);
+      console.log(`✅ ${t.label.padEnd(22)} ${t.address}: ${await verify(t)}`);
+      await sleep(1500); // the explorer rate-limits
       console.log(`   ${NET.explorerUrl}/address/${t.address}?tab=contract`);
     } catch (e) {
       failed++;
-      console.warn(`❌ ${t.name} ${t.address}: ${e.message}`);
+      console.warn(`❌ ${t.label} ${t.address}: ${e.message}`);
       console.warn(`   Verify by hand: ${NET.explorerUrl}/address/${t.address}/contract-verification`);
       console.warn(`   Method "Solidity (Standard JSON input)", compiler ${COMPILER}: upload contracts/verify-input.json (written now).`);
       console.warn(`   Constructor args (ABI-encoded): ${record.constructorArgs[t.address.toLowerCase()]?.args}`);
-      fs.writeFileSync('contracts/verify-input.json', JSON.stringify(input));
+      fs.writeFileSync('contracts/verify-input.json', JSON.stringify(solcInput({ eol: t.eol })));
     }
   }
   if (failed) process.exitCode = 1;

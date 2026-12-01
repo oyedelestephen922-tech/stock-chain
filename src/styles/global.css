@@ -599,3 +599,25 @@ main:focus { outline: none; }
   .opt-row .opt-buy { grid-column: 1 / -1; }
 }
 @media (max-width: 480px) { .opt-two { grid-template-columns: 1fr; } .opt-buy { flex-wrap: wrap; } .opt-buy input { flex: 1; } }
+
+/* ── Options market picker, vault cards, burn stats ──────────────────── */
+.market-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
+.market-pick-btn { text-align: left; display: grid; gap: 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-soft); background: var(--bg-panel); color: var(--text-dim); transition: border-color .2s, box-shadow .2s; }
+.market-pick-btn strong { color: var(--text); font-size: 15px; }
+.market-pick-btn span { font-size: 13px; line-height: 1.5; }
+.market-pick-btn.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset, 0 12px 40px -24px var(--glow); }
+.vault-grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 18px; margin-bottom: 20px; }
+.vcard { display: grid; gap: 14px; align-content: start; }
+.vcard-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.vcard-head h3 { font-family: var(--font-display); font-size: 26px; }
+.vcard-head a { font-size: 12px; }
+.vcard-me { border-color: var(--line-strong); }
+.vcard-actions { display: grid; gap: 10px; }
+.vcard-actions .opt-buy input { flex: 1; width: auto; }
+.vcard-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.burn-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; padding: 22px; border: 1px solid var(--line); border-radius: var(--radius-soft); background: var(--bg-panel); }
+.burn-note { margin-top: 12px; }
+.burn-note a { color: var(--accent); }
+@media (max-width: 760px) { .market-pick, .burn-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 420px) { .market-pick { grid-template-columns: 1fr; } }
+.burn-grid .stat { padding: 8px 4px; } .burn-grid .stat + .stat { border-left: 0; }

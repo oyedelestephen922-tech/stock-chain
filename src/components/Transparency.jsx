@@ -7,13 +7,13 @@ import { SectionHead } from './SectionHead';
 const PILLARS = [
   { title: 'No middleman for spot', body: 'Trades go straight to Uniswap’s own v4 contracts. No ElyChain contract touches your funds.' },
   { title: 'Verified source', body: 'ElyOptions is published and verified on the explorer, with its tests in the repository.' },
-  { title: 'No oracle to trust', body: 'Options settle by delivery at the strike. No price feed can be stale or pushed.' },
-  { title: 'Capped fees', body: 'The options fee is read from the contract and hard-capped at 2% of premium in code.' },
+  { title: 'Pool-checked oracle', body: 'Keeper prices are rejected on-chain if they stray more than 10% from the live Uniswap pool. If no price arrives, options void and everyone is refunded.' },
+  { title: 'Fees burn $CHAIN', body: 'Options and vault fees are capped in code and go to a buyback contract that can only spend them buying and burning $CHAIN.' },
   { title: 'Exact approvals', body: 'You approve exactly what each action needs. Never unlimited.' },
 ]
 
 export function Transparency() {
-  const rows = [...CONTRACT_LIST, { key: 'ur', label: 'Uniswap Universal Router', address: UNISWAP.universalRouter }, { key: 'p2', label: 'Uniswap Permit2', address: UNISWAP.permit2 }];
+  const rows = [...CONTRACT_LIST.filter((c) => !c.key.startsWith('vault-')), { key: 'ur', label: 'Uniswap Universal Router', address: UNISWAP.universalRouter }, { key: 'p2', label: 'Uniswap Permit2', address: UNISWAP.permit2 }];
   const deployed = rows.filter((c) => c.address);
   return (
     <section className="section section-verify" aria-labelledby="verify-title">

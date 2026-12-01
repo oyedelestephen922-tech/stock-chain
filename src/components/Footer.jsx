@@ -2,7 +2,7 @@ import { SOCIALS } from '../config/site';
 import { LogoMark } from './Logo';
 
 const LINKS = [
-  ['Markets', '#/markets'], ['Trade', '#/trade'], ['Options', '#/options'], ['Docs', '#/docs'],
+  ['Markets', '#/markets'], ['Trade', '#/trade'], ['Options', '#/options'], ['Vaults', '#/vaults'], ['Docs', '#/docs'],
   ['Contracts', '#/docs/contracts'], ['Security', '#/docs/security'], ['Terms', '#/terms'], ['Privacy', '#/privacy'],
 ];
 

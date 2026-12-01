@@ -4,7 +4,7 @@ import { NETWORK, explorerAddressUrl } from '../config/network';
 import { isDemoMarketData } from '../services/marketData';
 
 const SECTIONS = [
-  ['overview', 'Overview'], ['markets', 'Markets'], ['trading', 'Spot trading'], ['options', 'Options'], ['fees', 'Fees'],
+  ['overview', 'Overview'], ['markets', 'Markets'], ['trading', 'Spot trading'], ['options', 'Options'], ['vaults', 'Vaults'], ['keeper', 'Keeper and oracle'], ['buyback', '$CHAIN buyback'], ['fees', 'Fees'],
   ['contracts', 'Contracts and tokens'], ['risks', 'Risks'], ['security', 'Security'], ['data', 'Data sources'], ['faq', 'FAQ'],
 ];
 
@@ -37,7 +37,12 @@ function Content({ id }) {
     case 'options':
       return (<>
         <h1>Options</h1>
-        <p>ElyOptions lists covered calls and cash-secured puts on EQX stocks, quoted in USDC. Writers set strike, expiry, size and premium. Buyers pay the premium and can exercise any time up to expiry.</p>
+        <p>There are two option markets. Both are fully collateralised covered calls and cash-secured puts on EQX stocks, quoted in USDC per share. Writers set strike, expiry, size and premium; buyers pay the premium.</p>
+        <h2>Cash-settled (ElyCashOptions)</h2>
+        <p>Weekly, expiring Fridays at 21:00 UTC, after the US close. The keeper records each stock’s settlement price S in ElyOracle. A call pays (S − K) / S shares per option when S is above the strike K; a put pays K − S USDC when S is below it. Holders claim, writers settle; nobody has to exercise.</p>
+        <p>Premiums are held in escrow until expiry. If no settlement price is recorded within 72 hours, the week is void: buyers get their premium back, writers get all their collateral back.</p>
+        <h2>Physical (ElyOptions)</h2>
+        <p>No oracle at all. Holders exercise whenever they like up to expiry by swapping at the strike:</p>
         <dl className="doc-dl">
           <dt>Covered call</dt><dd>The writer locks the shares. The holder may pay strike × size in USDC and receive the shares.</dd>
           <dt>Cash-secured put</dt><dd>The writer locks strike × size in USDC. The holder may deliver the shares and receive the USDC.</dd>
@@ -45,15 +50,53 @@ function Content({ id }) {
           <dt>Cancel</dt><dd>A writer can stop selling the unsold part at any time and get that collateral back. Contracts already sold stay live.</dd>
           <dt>Withdraw</dt><dd>Premiums, strike payments and delivered shares are credited to the recipient, who withdraws them. A frozen or blacklisted address therefore can’t block anyone else’s exercise.</dd>
         </dl>
-        <p><strong>No oracle.</strong> Nothing is settled from a price feed. Elysium has no stock price feeds, and a contract that relies on one can be drained when the feed is wrong. Here the holder decides whether exercising is worth it, and every payout is already locked.</p>
+        <p>In the physical market nothing is settled from a price: the holder decides whether exercising is worth it, and every payout is already locked.</p>
         <p><strong>What the owner can and can’t do.</strong> The owner can list stocks, pause new offers and purchases, and set the fee up to a hard cap of 2% of premium. The owner cannot move collateral, change an existing offer, or block exercise, cancel, reclaim or withdraw.</p>
+      </>);
+    case 'vaults':
+      return (<>
+        <h1>Vaults</h1>
+        <p>Each EQX stock has a covered-call vault (ElyCallVault). You deposit the stock; every week the keeper writes a cash-settled covered call with the vault’s shares on ElyCashOptions. Buyers’ premiums are paid to depositors in USDC.</p>
+        <dl className="doc-dl">
+          <dt>Rounds</dt><dd>One round per week, expiring Friday 21:00 UTC. After settlement anyone can close the round and process the queues; then the keeper starts the next one.</dd>
+          <dt>Deposits and withdrawals</dt><dd>Queued and processed between rounds at a share price that includes the last round’s result, so no one can time their way into a good week or out of a bad one. A queued deposit can be cancelled until it is processed.</dd>
+          <dt>Keeper limits</dt><dd>The contract only accepts strikes at least the vault’s minimum distance above a fresh oracle price (default 5%) and a minimum premium. The keeper cannot write in-the-money calls or sell options for nothing.</dd>
+          <dt>Risk</dt><dd>If the stock closes above the strike, the vault pays the buyers the gain above the strike in shares. If nobody buys the week’s call, there is no premium that week.</dd>
+          <dt>Leaving without the keeper</dt><dd>Closing a finished round and processing queues are open to anyone. A round the keeper never settles turns void after 72 hours and all its collateral comes back.</dd>
+        </dl>
+      </>);
+    case 'keeper':
+      return (<>
+        <h1>Keeper and oracle</h1>
+        <p>Elysium has no stock price feeds, so ElyChain runs a keeper: a bot with its own wallet that does the scheduled work. What it can and can’t do is fixed in the contracts.</p>
+        <dl className="doc-dl">
+          <dt>Prices</dt><dd>It publishes each stock’s exchange price to ElyOracle. The contract rejects any price more than 10% (the configured maximum, hard-capped at 20%) from the live Uniswap pool price.</dd>
+          <dt>Settlement</dt><dd>After each Friday’s close it records one settlement price per stock, once, within 72 hours, under the same check.</dd>
+          <dt>Vaults</dt><dd>It closes rounds, processes queues and starts next week’s covered call within the vault’s limits.</dd>
+          <dt>Buyback</dt><dd>It collects fees and buys and burns $CHAIN, within the buyback contract’s limits.</dd>
+          <dt>What it cannot do</dt><dd>Move anyone’s collateral or deposits, change fees, or block claims and withdrawals. If it stops, options and rounds void after 72 hours and everyone is made whole.</dd>
+        </dl>
+        <p><strong>Trust:</strong> within the 10% band the keeper’s price decides cash-settled payouts. A stolen keeper key could skew one week’s settlement by up to that band. The physical market has no such dependency.</p>
+      </>);
+    case 'buyback':
+      return (<>
+        <h1>$CHAIN buyback and burn</h1>
+        <p>All protocol fees (the fee on option premiums in both markets and the vaults’ performance fee) are paid in USDC to ChainBuyback. The keeper uses them to buy $CHAIN on its Uniswap v4 pool and burns what it buys, through the token’s burn function or by sending it to 0x…dEaD.</p>
+        <ul>
+          <li>The contract asks Uniswap’s quoter for the price itself and rejects any buy whose minimum is more than 3% worse.</li>
+          <li>Each buy is capped (default 1,000 USDC), so buybacks are spread over time.</li>
+          <li>The $CHAIN token and pool are set once and can never be changed. After that, the USDC can only leave by buying $CHAIN.</li>
+          <li>Totals spent and burned are public on the contract and on the home page.</li>
+        </ul>
       </>);
     case 'fees':
       return (<>
         <h1>Fees</h1>
         <dl className="doc-dl">
           <dt>Spot trades</dt><dd>No ElyChain fee. You pay the Uniswap pool fee, which EQX’s hook sets per swap and which is already inside the quote, plus {NETWORK.nativeCurrency.symbol} gas.</dd>
-          <dt>Options</dt><dd>A protocol fee on the premium a buyer pays, shown on the Options page and readable from the contract (<code>feeBps</code>). Hard-capped in code at 2%. No fee on exercise, cancel, reclaim or withdraw.</dd>
+          <dt>Options</dt><dd>A protocol fee on premium in both markets, shown on the Options page and readable from each contract (<code>feeBps</code>, currently 1%). Hard-capped in code at 2%. No fee on exercise, claims, cancels or withdrawals.</dd>
+          <dt>Vaults</dt><dd>A performance fee on premium earned (currently 10%, capped at 20%). No deposit or withdrawal fee.</dd>
+          <dt>Where fees go</dt><dd>Every fee goes to the $CHAIN buyback contract and is used to buy and burn $CHAIN.</dd>
         </dl>
       </>);
     case 'contracts':
@@ -97,7 +140,9 @@ function Content({ id }) {
           <li><strong>Liquidity.</strong> The pools are young and thin. Large orders move the price; always read the price impact.</li>
           <li><strong>Price gaps.</strong> The on-chain price can drift from the exchange price, most of all when US markets are closed.</li>
           <li><strong>Options.</strong> Writers can be exercised against at any time before expiry. A call writer gives up gains above the strike; a put writer may buy below the market. A buyer can lose the whole premium.</li>
-          <li><strong>Smart contracts.</strong> Code can have bugs. ElyOptions has a test suite, including fuzz tests and a run against a fork of Elysium mainnet, but has not had an external audit yet.</li>
+          <li><strong>Keeper prices.</strong> Cash-settled options and vault rounds settle on the keeper’s price, which the contract only accepts within 10% of the Uniswap pool. Thin pools can move, and a compromised keeper could skew a settlement within that band.</li>
+          <li><strong>Vaults.</strong> Covered calls give up gains above the strike, and premiums depend on someone buying the week’s calls.</li>
+          <li><strong>Smart contracts.</strong> Code can have bugs. The contracts have unit, fuzz and mainnet-fork tests, but no external audit yet.</li>
         </ul>
       </>);
     case 'security':
@@ -113,7 +158,8 @@ function Content({ id }) {
         <dl className="doc-dl">
           <dt>Pool prices and quotes</dt><dd>Uniswap v4 StateView and V4 Quoter on {NETWORK.name}, read directly from the public RPC.</dd>
           <dt>Exchange prices and charts</dt><dd>{isDemoMarketData ? 'Demo data in this build.' : 'Alpaca market data (Yahoo Finance as a fallback), served by our /api/markets route. Reference only; never used to settle anything.'}</dd>
-          <dt>Options book</dt><dd>Read from the ElyOptions contract itself.</dd>
+          <dt>Options book</dt><dd>Read from the ElyOptions and ElyCashOptions contracts.</dd>
+          <dt>Oracle prices</dt><dd>Published by the keeper to ElyOracle from Alpaca exchange data, accepted only within the band around the pool price.</dd>
           <dt>Network status</dt><dd>Block height and gas price from the {NETWORK.name} RPC. Wallet history from the Blockscout explorer API.</dd>
         </dl>
       </>);
@@ -123,7 +169,7 @@ function Content({ id }) {
         <h2>Do I need an account?</h2><p>No. Your wallet is your account.</p>
         <h2>What do I need to trade?</h2><p>A browser wallet on {NETWORK.name} (chain {NETWORK.chainId}), some {NETWORK.nativeCurrency.symbol} for gas and USDC to buy with.</p>
         <h2>Why do I sign twice on my first trade?</h2><p>Once to approve the exact amount for Uniswap’s Permit2, once for a gasless 30-minute permit. Later trades of the same token may need only the permit.</p>
-        <h2>Where did Vaults and Borrow go?</h2><p>They depended on stock price feeds that exist on Robinhood Chain but not on {NETWORK.name}. Rather than run them on prices we can’t trust, we left them out.</p>
+        <h2>Where did Borrow go?</h2><p>Lending needs a price feed trustworthy enough to liquidate people on. A keeper price checked within a 10% band is fine for settling fully collateralised options, but not for liquidations, so Borrow stays off on {NETWORK.name}.</p>
         <h2>Are the prices real?</h2><p>The on-chain price is the live pool. The exchange price is {isDemoMarketData ? 'demo data in this build' : 'live data from our market data provider'}.</p>
       </>);
     default:
@@ -132,7 +178,9 @@ function Content({ id }) {
         <p>ElyChain is an interface for EQX tokenized stocks on {NETWORK.name}, Kinetiq’s EVM L2 for Hyperliquid (chain ID {NETWORK.chainId}).</p>
         <ul>
           <li><strong>Spot:</strong> buy and sell eight stocks against USDC, routed straight through Uniswap v4.</li>
-          <li><strong>Options:</strong> write or buy fully collateralised covered calls and cash-secured puts, settled by delivery with no oracle.</li>
+          <li><strong>Options:</strong> weekly cash-settled options settled at Friday’s close, or physical options you exercise yourself. Fully collateralised either way.</li>
+          <li><strong>Vaults:</strong> deposit a stock and earn the premium from a covered call written every week.</li>
+          <li><strong>$CHAIN:</strong> every protocol fee buys and burns $CHAIN.</li>
         </ul>
         <p>Your assets stay in your wallet until you sign. Every address involved is listed under <a href="#/docs/contracts">Contracts and tokens</a>.</p>
       </>);

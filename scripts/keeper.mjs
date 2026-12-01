@@ -1,0 +1,202 @@
+// ElyChain keeper: the off-chain bot that runs the scheduled jobs.
+//
+//   npm run keeper            run forever, one pass every KEEPER_INTERVAL_SECONDS (default 300)
+//   npm run keeper -- --once  run one pass and exit (for cron / GitHub Actions)
+//   npm run keeper -- --dry   read everything and print what it would do, send nothing
+//
+// Jobs, in order, each pass:
+//   1. prices      push the exchange price of each EQX stock to ElyOracle (skipped if it is
+//                  outside the oracle's band around the Uniswap pool price)
+//   2. settlement  after a Friday 21:00 UTC expiry, record each stock's settlement price
+//   3. vaults      close finished rounds, process deposit / withdrawal queues, start next week's
+//                  covered call (strike and premium below)
+//   4. buyback     pull fees from the options contracts, buy $CHAIN and burn it
+//
+// .env:
+//   KEEPER_PRIVATE_KEY      required (never DEPLOYER_PRIVATE_KEY). Needs a little HYPE for gas.
+//   ALPACA_API_KEY_ID / ALPACA_API_SECRET_KEY   exchange prices (Yahoo is used if absent)
+//   VAULT_OTM_BPS           strike distance above the price, default 800 (8%)
+//   VAULT_IV                implied volatility used to price the premium, default 0.45
+//   VAULT_PREMIUM_DISCOUNT  ask this fraction of the model price so buyers bite, default 0.9
+//   BUYBACK_MIN_USDC        only buy back when at least this much USDC is waiting, default 25
+import fs from 'node:fs';
+import path from 'node:path';
+import { createPublicClient, createWalletClient, formatUnits, http } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { loadEnv, getNetwork } from '../contracts/elysium.config.mjs';
+import { EQUITIES, USDC } from '../src/config/elysium.js';
+import { getMarkets } from '../api/_lib/quotes.js';
+
+loadEnv();
+const NET = getNetwork();
+const ONCE = process.argv.includes('--once');
+const DRY = process.argv.includes('--dry');
+const INTERVAL = Number(process.env.KEEPER_INTERVAL_SECONDS || 300) * 1000;
+const OTM_BPS = Number(process.env.VAULT_OTM_BPS || 800);
+const IV = Number(process.env.VAULT_IV || 0.45);
+const DISCOUNT = Number(process.env.VAULT_PREMIUM_DISCOUNT || 0.9);
+const BUYBACK_MIN = BigInt(Math.round(Number(process.env.BUYBACK_MIN_USDC || 25) * 1e6));
+
+const record = JSON.parse(fs.readFileSync(path.resolve(`contracts/deployment-elysium-${NET.chainId}.json`), 'utf8'));
+const C = record.contracts;
+if (!C.oracle) { console.error('The keeper contracts are not deployed yet (npm run deploy:keeper).'); process.exit(1); }
+const abi = (n) => JSON.parse(fs.readFileSync(path.resolve(`contracts/compiled/${n}.json`), 'utf8')).abi;
+const A = { oracle: abi('ElyOracle'), cash: abi('ElyCashOptions'), vault: abi('ElyCallVault'), buyback: abi('ChainBuyback'), opt: abi('ElyOptions') };
+const ERC20 = [{ type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ type: 'address' }], outputs: [{ type: 'uint256' }] }];
+
+const key = process.env.KEEPER_PRIVATE_KEY;
+if (!key) { console.error('KEEPER_PRIVATE_KEY is not set.'); process.exit(1); }
+const account = privateKeyToAccount(key.startsWith('0x') ? key : `0x${key}`);
+const pub = createPublicClient({ chain: NET.chain, transport: http(NET.rpcUrl, { retryCount: 4, retryDelay: 1500 }) });
+const wallet = createWalletClient({ account, chain: NET.chain, transport: http(NET.rpcUrl) });
+
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+const read = (address, name, functionName, args = []) => pub.readContract({ address, abi: A[name], functionName, args });
+
+async function send(label, address, name, functionName, args = []) {
+  if (DRY) { log(`[dry] ${label}`); return; }
+  const { request } = await pub.simulateContract({ account, address, abi: A[name], functionName, args });
+  const hash = await wallet.writeContract(request);
+  const r = await pub.waitForTransactionReceipt({ hash });
+  if (r.status !== 'success') throw new Error(`${label} reverted (${hash})`);
+  log(`✓ ${label}  ${hash}`);
+}
+
+// ─── 1 + 2: prices and settlement ─────────────────────────────────────────────
+
+async function exchangePrices() {
+  const { markets, source } = await getMarkets();
+  const out = {};
+  for (const m of markets) if (m.price > 0) out[m.symbol] = BigInt(Math.round(m.price * 1e6));
+  return { prices: out, source };
+}
+
+async function inBand(eq, price, maxDev) {
+  const pool = await read(C.oracle, 'oracle', 'poolPrice', [eq.address]);
+  const diff = price > pool ? price - pool : pool - price;
+  const ok = diff * 10_000n <= (pool * BigInt(maxDev) * 95n) / 100n; // 5% safety margin inside the band
+  if (!ok) log(`! ${eq.symbol}: exchange ${formatUnits(price, 6)} vs pool ${formatUnits(pool, 6)} is outside the band, skipped`);
+  return ok;
+}
+
+async function pushPrices(prices, maxDev, now) {
+  const toks = [];
+  const vals = [];
+  for (const eq of EQUITIES) {
+    const p = prices[eq.symbol];
+    if (!p) continue;
+    // Skip unchanged prices (< 0.2% move) that are younger than 30 minutes: saves gas, stays fresh.
+    const [last, at] = await read(C.oracle, 'oracle', 'latest', [eq.address]);
+    const moved = last === 0n || (p > last ? p - last : last - p) * 1000n > last * 2n;
+    if (!moved && now - at < 1800n) continue;
+    if (!(await inBand(eq, p, maxDev))) continue;
+    toks.push(eq.address);
+    vals.push(p);
+  }
+  if (toks.length) await send(`prices: ${toks.length} stocks`, C.oracle, 'oracle', 'pushPrices', [toks, vals]);
+}
+
+async function settle(prices, maxDev, now) {
+  const anchor = 1n * 86400n + 21n * 3600n;
+  const week = 7n * 86400n;
+  const lastExpiry = anchor + ((now - anchor) / week) * week;
+  const window = await read(C.oracle, 'oracle', 'SETTLE_WINDOW');
+  if (now < lastExpiry + 15n * 60n || now > lastExpiry + window) return; // wait 15 min after the close
+  const toks = [];
+  const vals = [];
+  for (const eq of EQUITIES) {
+    if ((await read(C.oracle, 'oracle', 'settlementPrice', [eq.address, lastExpiry])) !== 0n) continue;
+    const p = prices[eq.symbol];
+    if (!p || !(await inBand(eq, p, maxDev))) continue;
+    toks.push(eq.address);
+    vals.push(p);
+  }
+  if (toks.length) await send(`settlement ${new Date(Number(lastExpiry) * 1000).toISOString().slice(0, 10)}: ${toks.length} stocks`, C.oracle, 'oracle', 'recordSettlement', [lastExpiry, toks, vals]);
+}
+
+// ─── 3: vaults ────────────────────────────────────────────────────────────────
+
+const normCdf = (x) => {
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const d = 0.3989423 * Math.exp((-x * x) / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return x > 0 ? 1 - p : p;
+};
+const callPrice = (S, K, years, vol) => {
+  const d1 = (Math.log(S / K) + 0.5 * vol * vol * years) / (vol * Math.sqrt(years));
+  return S * normCdf(d1) - K * normCdf(d1 - vol * Math.sqrt(years));
+};
+const niceStrike = (x) => { const step = x >= 500 ? 5 : x >= 100 ? 1 : x >= 20 ? 0.5 : 0.1; return Math.ceil(x / step) * step; };
+
+async function runVault(sym, vault, now) {
+  const eq = EQUITIES.find((e) => e.symbol === sym);
+  const [active, needsProcess, pendDep, pendWd] = await Promise.all([
+    read(vault, 'vault', 'roundActive'), read(vault, 'vault', 'needsProcess'),
+    read(vault, 'vault', 'pendingDeposits'), read(vault, 'vault', 'pendingWithdrawShares'),
+  ]);
+  if (active) {
+    const id = await read(vault, 'vault', 'activeOffer');
+    const [state] = await read(C.cashOptions, 'cash', 'status', [id]);
+    if (state >= 2) await send(`${sym} vault: close round`, vault, 'vault', 'closeRound');
+    return;
+  }
+  if (needsProcess || pendDep > 0n || pendWd > 0n) {
+    await send(`${sym} vault: process queues`, vault, 'vault', 'processRound');
+  }
+  const [price, updatedAt] = await read(C.oracle, 'oracle', 'latest', [eq.address]);
+  const [minOtm, minPrem, maxAge] = await Promise.all([read(vault, 'vault', 'minOtmBps'), read(vault, 'vault', 'minPremiumBps'), read(vault, 'vault', 'maxPriceAge')]);
+  if (price === 0n || now > updatedAt + BigInt(maxAge)) { log(`! ${sym} vault: no fresh oracle price, not starting a round`); return; }
+  const free = (await pub.readContract({ address: eq.address, abi: ERC20, functionName: 'balanceOf', args: [vault] })) - (await read(vault, 'vault', 'pendingDeposits')) - (await read(vault, 'vault', 'reservedAssets'));
+  if (free <= 0n) return;
+
+  const S = Number(price) / 1e6;
+  const otm = Math.max(OTM_BPS, Number(minOtm) + 50) / 10_000;
+  const K = niceStrike(S * (1 + otm));
+  const expiry = await read(C.oracle, 'oracle', 'nextExpiry', [now + 86400n]);
+  const years = Math.max(1, Number(expiry - now)) / (365 * 86400);
+  const floor = (K * Number(minPrem)) / 10_000;
+  const premium = Math.max(callPrice(S, K, years, IV) * DISCOUNT, floor * 1.01);
+  const strikeRaw = BigInt(Math.round(K * 1e6));
+  const premiumRaw = BigInt(Math.ceil(premium * 1e6));
+  await send(`${sym} vault: write ${formatUnits(free, eq.decimals)} ${sym} calls, strike ${K}, premium ${premium.toFixed(2)}`, vault, 'vault', 'startRound', [strikeRaw, premiumRaw]);
+}
+
+// ─── 4: buyback ───────────────────────────────────────────────────────────────
+
+async function buyback() {
+  const sources = [C.options?.address, C.cashOptions].filter(Boolean);
+  const credits = await Promise.all(sources.map((s) => read(s, s === C.cashOptions ? 'cash' : 'opt', 'credit', [USDC.address, C.buyback])));
+  if (credits.some((c) => c > 0n)) await send('buyback: collect fees', C.buyback, 'buyback', 'collect', [sources]);
+  const chain = await read(C.buyback, 'buyback', 'chain');
+  if (chain === '0x0000000000000000000000000000000000000000') return;
+  const bal = await pub.readContract({ address: USDC.address, abi: ERC20, functionName: 'balanceOf', args: [C.buyback] });
+  if (bal < BUYBACK_MIN) return;
+  const maxPer = await read(C.buyback, 'buyback', 'maxPerBuy');
+  const amount = bal < maxPer ? bal : maxPer;
+  const { result: quote } = await pub.simulateContract({ account, address: C.buyback, abi: A.buyback, functionName: 'quote', args: [amount] });
+  const minOut = (quote * 995n) / 1000n;
+  await send(`buyback: ${formatUnits(amount, 6)} USDC -> burn ~${formatUnits(quote, 18)} CHAIN`, C.buyback, 'buyback', 'buyAndBurn', [amount, minOut]);
+}
+
+// ─── Loop ─────────────────────────────────────────────────────────────────────
+
+async function pass() {
+  const keeperOnChain = await read(C.oracle, 'oracle', 'keeper');
+  if (keeperOnChain.toLowerCase() !== account.address.toLowerCase()) throw new Error(`This key (${account.address}) is not the oracle's keeper (${keeperOnChain}).`);
+  const maxDev = Number(await read(C.oracle, 'oracle', 'maxDeviationBps'));
+  const now = (await pub.getBlock()).timestamp; // chain time, not the machine clock
+  const step = async (name, fn) => { try { await fn(); } catch (e) { log(`✗ ${name}: ${(e.shortMessage || e.message).split('\n')[0]}`); } };
+
+  let prices = {};
+  await step('exchange prices', async () => { const r = await exchangePrices(); prices = r.prices; log(`prices from ${r.source}: ${Object.keys(prices).length} stocks`); });
+  await step('push prices', () => pushPrices(prices, maxDev, now));
+  await step('settlement', () => settle(prices, maxDev, now));
+  for (const [sym, vault] of Object.entries(C.vaults || {})) await step(`${sym} vault`, () => runVault(sym, vault, now));
+  await step('buyback', buyback);
+}
+
+log(`keeper ${account.address} on ${NET.name}${DRY ? ' (dry run)' : ''}`);
+do {
+  await pass().catch((e) => log(`✗ ${e.message}`));
+  if (!ONCE) await new Promise((r) => setTimeout(r, INTERVAL));
+} while (!ONCE);

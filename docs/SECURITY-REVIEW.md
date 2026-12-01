@@ -23,6 +23,25 @@ The Robinhood Chain contracts below (R-, W-, C-, D- findings) are kept in `contr
 - **Token safety.** Exact-amount balance checks reject fee-on-transfer tokens; calls to addresses without code revert; reentrancy guard on every state-changing function.
 - **Decimals.** Read from each token on listing (EQX = 8) and from USDC at deploy (6). No hard-coded 1e18 math (fixes the legacy 18-decimal assumptions).
 
+
+### Keeper system (added 2026-12-01, not yet deployed)
+
+| Contract | Role | Keeper can | Keeper cannot |
+|---|---|---|---|
+| `ElyOracle` | Keeper-published prices + one settlement price per stock per Friday | Publish prices within `maxDeviationBps` (default 10%, cap 20%) of the live Uniswap v4 pool mid | Publish outside the band; overwrite a settlement price; settle outside the 72 h window |
+| `ElyCashOptions` | Cash-settled weekly calls/puts, fully collateralised | Nothing directly | n/a: if no settlement price arrives within 72 h the expiry is void and everyone is refunded |
+| `ElyCallVault` ×8 | Epoch-based covered-call vault per stock | Choose strike/premium | Strike below oracle × (1 + minOtm, floor 2%), premium below minimum, stale price; move deposits |
+| `ChainBuyback` | USDC fees → buy $CHAIN on Uniswap v4 → burn | Trigger buys up to `maxPerBuy` | Accept a minimum worse than `maxSlippageBps` below the contract's own on-chain quote; withdraw USDC |
+
+Trust assumptions and residual risks
+- **Settlement within the band.** Cash-settled payouts follow the keeper's price; a stolen keeper key can skew one week's settlement by up to the band. Mitigation: keeper key separate from owner, band configurable down, owner can replace the keeper. Physical ElyOptions remain oracle-free.
+- **Pool manipulation.** An attacker moving a thin pool can at most make honest keeper pushes fail (liveness), or widen the band in their direction for one block. Paired with a compromised keeper this is the worst case above.
+- **Vault fairness.** Deposits/withdrawals are processed between rounds at a post-settlement share price; USDC premium is distributed by a per-share index; escrowed and unclaimed shares are credited by epoch snapshots. Fuzz-tested for full payout with at most 2 units of dust.
+- **Liveness.** `closeRound`, `processRound`, `claim`, `settleWriter` and `collect` are permissionless; users never depend on the keeper to exit.
+- **Buyback.** Same-block quote check, per-buy cap, `setChain` is one-time; after it USDC can only leave via buybacks. Before it the owner can sweep (so fees are not stuck if launch plans change).
+
+Testing: 22 Foundry unit and fuzz tests (oracle band and windows, call/put ITM/OTM, void refunds, claim/settle ordering solvency fuzz, vault full cycle with mid-round depositor, exit without keeper, reward accounting across transfers, vault solvency fuzz, buyback limits). Fork tests against Elysium: oracle reads the real EQX pools (TSLA ≈ 423.65, NVDA ≈ 156.64 USDC at test time); buyback through the real Universal Router, Permit2 and PoolManager on a fresh pool; the real deploy script plus three real keeper passes through a full vault week (prices for 8 stocks, round start, settlement, close, payout, fee collection).
+
 ### Testing done
 - Foundry: 10 tests including a 5,000-run fuzz of put write / buy / exercise / cancel / reclaim proving the contract always ends with exactly the credited balances.
 - Live mainnet simulation (`npm run test:swap`): buy and sell of all 8 EQX stocks through the exact UniversalRouter calldata the app sends, with a real Permit2 signature and a slippage guard check.

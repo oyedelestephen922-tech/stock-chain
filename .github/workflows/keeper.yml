@@ -1,0 +1,32 @@
+# Runs the ElyChain keeper every 15 minutes on GitHub's servers.
+# Setup (GitHub repo → Settings → Secrets and variables → Actions → New repository secret):
+#   KEEPER_PRIVATE_KEY      the keeper wallet's key (NOT the deployer's)
+#   ALPACA_API_KEY_ID       optional, for Alpaca prices (Yahoo is used otherwise)
+#   ALPACA_API_SECRET_KEY   optional
+# GitHub may delay scheduled runs by several minutes; the contracts allow for that (72-hour windows).
+name: keeper
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch: {}
+concurrency:
+  group: keeper
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node contracts/compile.mjs
+      - run: node scripts/keeper.mjs --once
+        env:
+          KEEPER_PRIVATE_KEY: ${{ secrets.KEEPER_PRIVATE_KEY }}
+          ALPACA_API_KEY_ID: ${{ secrets.ALPACA_API_KEY_ID }}
+          ALPACA_API_SECRET_KEY: ${{ secrets.ALPACA_API_SECRET_KEY }}
+          ALPACA_FEED: iex

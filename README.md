@@ -23,6 +23,7 @@ npm run dev              # http://localhost:5173
 | Contract | Address | Status |
 |---|---|---|
 | ElyOptions | [`0x71Ea2addD7C667bdb6766150BC8dbB7e6c793F51`](https://elysium.kinetiq.xyz/explorer/address/0x71Ea2addD7C667bdb6766150BC8dbB7e6c793F51) | Verified, 8 stocks listed, 1% fee |
+| ElyOracle, ChainBuyback, ElyCashOptions, 8 × ElyCallVault | see `src/config/contracts.js` | Deployed by `npm run deploy:keeper` |
 
 ## Deploy the options contract (Elysium mainnet)
 
@@ -43,6 +44,20 @@ git commit -m "Deploy ElyOptions on Elysium" && git push   # Vercel redeploys
 
 Spot trading needs no deployment: it works as soon as the site is live.
 
+## Keeper contracts and bot
+
+```bash
+# .env: DEPLOYER_PRIVATE_KEY (owner of ElyOptions) and KEEPER_ADDRESS (a separate bot wallet)
+npm run deploy:keeper   # ElyOracle, ChainBuyback, ElyCashOptions, 8 ElyCallVaults; ElyOptions fees -> buyback
+npm run verify:all
+git add src/config/contracts.js contracts/deployment-elysium-99901.json && git commit -m "Deploy keeper contracts" && git push
+
+npm run keeper          # run the bot (needs KEEPER_PRIVATE_KEY); or use .github/workflows/keeper.yml
+```
+
+When $CHAIN launches on Elysium with a CHAIN/USDC Uniswap v4 pool, the owner calls
+`ChainBuyback.setChain(token, poolKey)` once and buybacks start automatically.
+
 ## Tests
 
 | Command | What it does |
@@ -50,6 +65,8 @@ Spot trading needs no deployment: it works as soon as the site is live.
 | `npm run test:contracts` | Foundry unit + fuzz tests for ElyOptions (`forge install foundry-rs/forge-std --no-git` once) |
 | `npm run test:swap` | Simulates a buy and a sell of every EQX stock on Elysium mainnet with the exact calldata the app sends (eth_call, no funds needed) |
 | `npm run test:fork` | With `anvil --fork-url https://rpc.elysium.kinetiq.xyz` running: deploys ElyOptions with the real deploy script and runs a call and a put end to end against real EQX tokens and USDC |
+| `npm run test:keeper-fork` | With anvil forking Elysium: deploys the keeper contracts with the real script and runs the real keeper through a full vault week (scratch checkout only) |
+| `forge test --match-path 'contracts/test/fork/*' --fork-url https://rpc.elysium.kinetiq.xyz --evm-version cancun` | Oracle against the real EQX pools; buyback through the real Universal Router, Permit2 and PoolManager |
 
 ## Where things live
 
@@ -63,9 +80,9 @@ Spot trading needs no deployment: it works as soon as the site is live.
 ## What is real
 
 Everything shown is live: pool prices and quotes from Uniswap v4, exchange prices from Alpaca,
-the options book from the contract, block and gas from the RPC. Vaults and Borrow from the
-Robinhood Chain version are not offered on Elysium because they need stock price feeds that
-Elysium does not have.
+the options book from the contract, block and gas from the RPC. Of the vaults and Borrow from the
+Robinhood Chain version: Vaults are rebuilt as covered-call vaults; Borrow stays off because
+liquidations need a stronger price feed than a keeper price checked within a 10% band.
 
 ## Safety rules
 

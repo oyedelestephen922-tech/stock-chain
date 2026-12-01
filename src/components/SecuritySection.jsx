@@ -3,8 +3,8 @@ import { SectionHead } from './SectionHead';
 const POINTS = [
   'Spot trades go straight through Uniswap: no ElyChain contract holds your funds',
   'Exact approvals only, never unlimited',
-  'Options are fully collateralised: no oracle, no liquidations',
-  'Admins cannot touch collateral or block exercise, cancel or withdraw',
+  'Every option is fully collateralised: no liquidations, ever',
+  'Admins and the keeper cannot touch collateral or block withdrawals',
   'No private-key collection, ever',
   'Every action is a public transaction on Elysium',
 ];

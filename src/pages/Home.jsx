@@ -6,11 +6,12 @@ import { SectionHead } from '../components/SectionHead';
 import { SecuritySection } from '../components/SecuritySection';
 import { StatsSection } from '../components/StatsSection';
 import { Transparency } from '../components/Transparency';
+import { BuybackPanel } from '../components/BuybackPanel';
 
 const PRODUCTS = [
   { n: '01', name: 'Spot', body: 'Buy and sell eight EQX stocks against USDC. Quotes come from the live Uniswap v4 pool, and the trade settles there in one transaction.', to: '#/trade', cta: 'Open the terminal' },
-  { n: '02', name: 'Options', body: 'Write covered calls or cash-secured puts and collect premium up front, or buy them. Fully collateralised, settled by delivery, no oracle.', to: '#/options', cta: 'Open options' },
-  { n: '03', name: 'Verify', body: 'Every address the app touches is listed with a link to the explorer: the tokens, the Uniswap contracts and our options contract.', to: '#/docs/contracts', cta: 'See the contracts' },
+  { n: '02', name: 'Options', body: 'Weekly cash-settled options, settled automatically at Friday’s close, or physical options you exercise yourself. Every one is fully collateralised.', to: '#/options', cta: 'Open options' },
+  { n: '03', name: 'Vaults', body: 'Deposit a stock and let the vault write a covered call every week. The USDC premium is paid out to depositors.', to: '#/vaults', cta: 'Open vaults' },
 ]
 
 export default function Home({ reduced }) {
@@ -42,6 +43,7 @@ export default function Home({ reduced }) {
           </div>
         </div>
       </section>
+      <BuybackPanel />
       <HowItWorks />
       <Transparency />
       <SecuritySection />

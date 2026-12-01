@@ -3,7 +3,7 @@ import { SectionHead } from './SectionHead';
 const STEPS = [
   { n: '01', title: 'Connect', body: 'Connect your wallet and access the ElyChain ecosystem. No account, no email, no custody.' },
   { n: '02', title: 'Choose', body: 'Pick one of eight EQX stocks on Elysium. Buy or sell it, or write or buy an option on it, with the full on-chain quote shown before you sign.' },
-  { n: '03', title: 'Settle', body: 'Spot trades settle in one transaction through Uniswap v4. Options settle by swapping shares for USDC at the strike, from collateral already locked on-chain.' },
+  { n: '03', title: 'Settle', body: 'Spot trades settle in one transaction through Uniswap v4. Options and vault rounds settle every Friday from collateral already locked on-chain.' },
 ];
 
 export function HowItWorks() {

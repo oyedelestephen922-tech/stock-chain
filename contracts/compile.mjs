@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import solc from 'solc';
 
-export const SOURCES = ['ElyOptions.sol'];
+export const SOURCES = ['ElyOptions.sol', 'ElyOracle.sol', 'ElyCashOptions.sol', 'ElyCallVault.sol', 'ChainBuyback.sol'];
 
 /**
  * Line endings are part of the source hash solc embeds in the bytecode, and Git on Windows checks

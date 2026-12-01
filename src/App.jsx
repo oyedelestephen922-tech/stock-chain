@@ -10,6 +10,7 @@ import Home from './pages/Home';
 const Markets = lazy(() => import('./pages/Markets'));
 const Trade = lazy(() => import('./pages/Trade'));
 const Retired = lazy(() => import('./pages/Retired'));
+const Vaults = lazy(() => import('./pages/Vaults'));
 const Options = lazy(() => import('./pages/Options'));
 const Docs = lazy(() => import('./pages/Docs'));
 const Legal = lazy(() => import('./pages/Legal'));
@@ -36,7 +37,8 @@ export default function App() {
     case 'home': page = <Home reduced={motion.reduced} />; break;
     case 'markets': page = <Markets />; break;
     case 'trade': page = <Trade symbol={route.param?.toUpperCase()} />; break;
-    case 'vaults': case 'borrow': page = <Retired kind={route.page} />; break;
+    case 'vaults': page = <Vaults />; break;
+    case 'borrow': page = <Retired kind={route.page} />; break;
     case 'options': page = <Options />; break;
     case 'docs': page = <Docs section={route.param} />; break;
     case 'terms': case 'privacy': page = <Legal kind={route.page} />; break;
