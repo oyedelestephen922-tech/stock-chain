@@ -60,9 +60,9 @@ function Content({ id }) {
     case 'security':
       return (<>
         <h1>Security</h1>
-        <p>Stock Chain connects to your wallet through the standard EIP-1193 interface. It never requests your seed phrase or private key, and it stores nothing about your wallet except which wallet you last used.</p>
+        <p>ElyChain connects to your wallet through the standard EIP-1193 interface. It never requests your seed phrase or private key, and it stores nothing about your wallet except which wallet you last used.</p>
         <p>Before launch, contracts will be audited and the reports linked here. An audit lowers risk but does not remove it.</p>
-        <p>If someone claiming to be Stock Chain asks for your seed phrase, it is a scam.</p>
+        <p>If someone claiming to be ElyChain asks for your seed phrase, it is a scam.</p>
       </>);
     case 'oracles':
       return (<>
@@ -81,7 +81,7 @@ function Content({ id }) {
     default:
       return (<>
         <h1>Overview</h1>
-        <p>Stock Chain is an interface for trading tokenized stocks, depositing into strategy vaults and following market strategies on {NETWORK.name}, an EVM-compatible network (chain ID {NETWORK.chainId}).</p>
+        <p>ElyChain is an interface for trading tokenized stocks, depositing into strategy vaults and following market strategies on {NETWORK.name}, an EVM-compatible network (chain ID {NETWORK.chainId}).</p>
         <p>Everything settles through smart contracts you can inspect. Your assets stay in your wallet until you sign a transaction.</p>
         <p className="doc-callout">These docs describe the product as it is built. Sections marked “not connected yet” will be updated as contracts and data providers go live.</p>
       </>);

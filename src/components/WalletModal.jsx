@@ -18,7 +18,7 @@ export function WalletModal() {
         <div className="modal-scrim" onClick={() => w.setPickerOpen(false)}>
           <div className="modal" role="dialog" aria-modal="true" aria-labelledby="wallet-title" onClick={(e) => e.stopPropagation()}>
             <h2 id="wallet-title">Choose a wallet</h2>
-            <p className="dim">Stock Chain never asks for your seed phrase or private key.</p>
+            <p className="dim">ElyChain never asks for your seed phrase or private key.</p>
             <div className="wallet-list">
               {w.wallets.map((entry) => (
                 <button key={entry.info.rdns} className="wallet-option" onClick={() => w.connect(entry)}>

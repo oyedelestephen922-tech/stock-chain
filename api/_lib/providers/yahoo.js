@@ -8,7 +8,7 @@ const RANGES = {
 
 async function chart(symbol, range, interval) {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}&includePrePost=true`;
-  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (StockChain)', Accept: 'application/json' } });
+  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (ElyChain)', Accept: 'application/json' } });
   if (!res.ok) throw new Error(`Yahoo responded ${res.status} for ${symbol}`);
   const json = await res.json();
   const result = json?.chart?.result?.[0];

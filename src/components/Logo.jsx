@@ -1,12 +1,11 @@
 import { useId } from 'react';
 
 /**
- * Stock Chain mark: two interlocking angular chain links that together form an "S".
- * The opposing corner tips trace the trajectory of a rising market.
+ * ElyChain mark: an angular gold "E" whose open frame reads as a chain link,
+ * with the middle bar breaking upward into a rising-market arrow.
  */
-export function LogoMark({ size = 36, animated = true, title = 'Stock Chain' }) {
+export function LogoMark({ size = 36, animated = true, title = 'ElyChain' }) {
   const id = useId().replace(/:/g, '');
-  const bg = 'var(--bg)';
   return (
     <svg className={`logo-mark${animated ? ' is-animated' : ''}`} width={size} height={size} viewBox="0 0 64 64" role="img" aria-label={title}>
       <defs>
@@ -22,20 +21,12 @@ export function LogoMark({ size = 36, animated = true, title = 'Stock Chain' }) 
           <stop offset="1" stopColor="#fff" stopOpacity="0" />
           {animated && <animateTransform attributeName="gradientTransform" type="translate" values="0 0; 130 0; 130 0" keyTimes="0; .35; 1" dur="7s" repeatCount="indefinite" />}
         </linearGradient>
-        <g id={`m${id}`} fill="none" strokeWidth="5" strokeLinejoin="miter">
-          <path d="M47 15 L41 9 L19 9 L12 16 L12 21 L19 28 L45 28 L45 42" />
-          <path d="M19 22 L19 36 L45 36 L52 43 L52 48 L45 55 L23 55 L17 49" />
-        </g>
       </defs>
       {[`g${id}`, `s${id}`].map((paint, i) => (
         <g key={paint} className={i ? 'logo-sweep' : undefined} style={i ? { mixBlendMode: 'overlay' } : undefined}>
-          <use href={`#m${id}`} stroke={`url(#${paint})`} />
-          <path d="M45 31 L45 40" stroke={i ? 'none' : bg} strokeWidth="8" />
-          <path d="M45 30 L45 42" stroke={`url(#${paint})`} strokeWidth="5" />
-          <path d="M19 24 L19 33" stroke={i ? 'none' : bg} strokeWidth="8" />
-          <path d="M19 22 L19 34" stroke={`url(#${paint})`} strokeWidth="5" />
-          <path d="M47 4 L55 4 L55 12 Z" fill={`url(#${paint})`} />
-          <path d="M17 60 L9 60 L9 52 Z" fill={`url(#${paint})`} />
+          <path d="M48 11 L21 11 L13 19 L13 45 L21 53 L48 53" fill="none" stroke={`url(#${paint})`} strokeWidth="5.5" strokeLinejoin="miter" />
+          <path d="M22 32 L37 32 L45 24" fill="none" stroke={`url(#${paint})`} strokeWidth="5.5" strokeLinejoin="miter" />
+          <path d="M53 16 L50.5 29 L40 18.5 Z" fill={`url(#${paint})`} />
         </g>
       ))}
     </svg>
@@ -46,7 +37,7 @@ export function Logo({ size = 34 }) {
   return (
     <span className="logo">
       <LogoMark size={size} />
-      <span className="logo-word">Stock Chain</span>
+      <span className="logo-word">Ely<span className="logo-word-accent">Chain</span></span>
     </span>
   );
 }

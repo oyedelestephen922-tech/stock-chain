@@ -13,7 +13,7 @@ export function SecuritySection() {
   return (
     <section className="section section-security" aria-labelledby="sec-title">
       <div className="wrap security">
-        <SectionHead id="sec-title" title="Your assets. Your wallet. Your control." sub="Stock Chain is designed so you sign every action yourself. We never hold your keys, and you can verify what the contracts do before using them." />
+        <SectionHead id="sec-title" title="Your assets. Your wallet. Your control." sub="ElyChain is designed so you sign every action yourself. We never hold your keys, and you can verify what the contracts do before using them." />
         <ul className="checks">
           {POINTS.map((p) => (
             <li key={p}><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>{p}</li>

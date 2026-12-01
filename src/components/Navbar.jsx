@@ -32,7 +32,7 @@ export function Navbar({ route, theme, onToggleTheme }) {
     <>
     <header className={`nav${scrolled ? ' is-scrolled' : ''}${open ? ' is-open' : ''}`}>
       <div className="nav-inner wrap">
-        <a href="#/" className="nav-brand" aria-label="Stock Chain home"><Logo /></a>
+        <a href="#/" className="nav-brand" aria-label="ElyChain home"><Logo /></a>
         <nav className="nav-links" aria-label="Primary">
           {LINKS.map((l) => (
             <a key={l.label} href={l.to} className={route.page === l.page ? 'is-active' : undefined} aria-current={route.page === l.page ? 'page' : undefined}>{l.label}</a>

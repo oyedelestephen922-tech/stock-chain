@@ -1,7 +1,7 @@
 import { SectionHead } from './SectionHead';
 
 const STEPS = [
-  { n: '01', title: 'Connect', body: 'Connect your wallet and access the Stock Chain ecosystem. No account, no email, no custody.' },
+  { n: '01', title: 'Connect', body: 'Connect your wallet and access the ElyChain ecosystem. No account, no email, no custody.' },
   { n: '02', title: 'Choose', body: 'Select a supported market, trade, vault or strategy, and review the full quote before you sign.' },
   { n: '03', title: 'Settle', body: 'Transactions and applicable settlement logic are executed through blockchain infrastructure and smart contracts.' },
 ];

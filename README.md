@@ -1,4 +1,4 @@
-# Stock Chain
+# ElyChain
 
 On-chain stock trading interface for Elysium, Kinetiq's L2 for Hyperliquid (chain ID 99901, gas token HYPE).
 React + Vite, no Web3 libraries: wallets connect through the standard EIP-1193 interface.

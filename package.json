@@ -1,5 +1,5 @@
 {
-  "name": "stock-chain",
+  "name": "elychain",
   "version": "0.1.0",
   "scripts": {
     "dev": "vite",

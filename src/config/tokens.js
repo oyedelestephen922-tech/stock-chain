@@ -1,5 +1,5 @@
 /**
- * Token registry for the Stock Chain app (target network: Elysium, chain ID 99901).
+ * Token registry for the ElyChain app (target network: Elysium, chain ID 99901).
  * TODO(Elysium): every address below was copied from Robinhood Chain (4663) and does NOT exist on
  * Elysium. Replace them with the Elysium deployments of these assets before trading goes live.
  * Originally: 35 tokenized equities + Chainlink price feeds from the Robinhood Chain registry.
@@ -21,7 +21,7 @@ export const CANONICAL_TOKENS = {
   },
   CHAIN: {
     symbol: "CHAIN",
-    name: "StockChain",
+    name: "ElyChain",
     address: "0xa536b11f478d6588158481b1cb0e1b66b3c627f8",
     decimals: 18,
     color: "#f59e0b",

@@ -97,6 +97,7 @@ main:focus { outline: none; }
 /* ── Logo ─────────────────────────────────────────────────────────────── */
 .logo { display: inline-flex; align-items: center; gap: 12px; }
 .logo-word { font-family: var(--font-display); font-weight: 600; font-size: 21px; letter-spacing: .02em; }
+.logo-word-accent { background: var(--gold-metal); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .logo-mark.is-animated { filter: drop-shadow(0 0 10px var(--glow)); }
 
 /* ── Navbar ───────────────────────────────────────────────────────────── */

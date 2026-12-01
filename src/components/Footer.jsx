@@ -12,7 +12,7 @@ export function Footer({ reduced, onToggleMotion }) {
       <div className="wrap footer-inner">
         <div className="footer-brand">
           <LogoMark size={56} />
-          <p className="footer-word shimmer-text">Stock Chain</p>
+          <p className="footer-word shimmer-text">ElyChain</p>
           <p className="footer-tag">The financial markets, connected.</p>
         </div>
         <nav className="footer-links" aria-label="Footer">
@@ -25,7 +25,7 @@ export function Footer({ reduced, onToggleMotion }) {
         )}
       </div>
       <div className="wrap footer-base">
-        <span>© {new Date().getFullYear()} Stock Chain. Tokenized assets carry risk. Nothing here is investment advice.</span>
+        <span>© {new Date().getFullYear()} ElyChain. Tokenized assets carry risk. Nothing here is investment advice.</span>
         <button className="link-btn" onClick={onToggleMotion} aria-pressed={reduced}>{reduced ? 'Enable animations' : 'Reduce motion'}</button>
       </div>
     </footer>

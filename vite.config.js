@@ -5,7 +5,7 @@ import { handle } from './api/_lib/quotes.js';
 
 // Serves the same /api/* routes locally that Vercel serves in production.
 const localApi = () => ({
-  name: 'stock-chain-local-api',
+  name: 'elychain-local-api',
   configureServer(server) {
     server.middlewares.use('/api', (req, res) => {
       const url = new URL(req.url, 'http://localhost');

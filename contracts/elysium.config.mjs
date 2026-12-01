@@ -25,7 +25,7 @@ export function getNetwork() {
   return { chain, chainId, rpcUrl, explorerUrl, explorerApiUrl, name };
 }
 
-// ─── External assets the Stock Chain contracts are wired to ─────────────────────
+// ─── External assets the ElyChain contracts are wired to ─────────────────────
 // These are NOT deployed by us; the contracts take their addresses as constructor args.
 // The Robinhood Chain versions (USDG, WETH, Robinhood Stock Tokens, Chainlink feeds,
 // Uniswap) do not exist on Elysium, so fill in the Elysium addresses here before deploying.
