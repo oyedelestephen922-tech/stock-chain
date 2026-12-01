@@ -3,7 +3,7 @@ pragma solidity 0.8.24;
 
 /**
  * @title DeStocks
- * @notice Fully collateralised weekly options on Robinhood Stock Tokens.
+ * @notice Fully collateralised weekly options on tokenized stocks (Elysium).
  * Features covered calls (lock tokens) and cash-secured puts (lock USDG),
  * settled via Chainlink price feeds, with long positions minted as ERC-1155.
  */

@@ -1,6 +1,6 @@
 # Stock Chain
 
-On-chain stock trading interface for Robinhood Chain (chain ID 4663).
+On-chain stock trading interface for Elysium, Kinetiq's L2 for Hyperliquid (chain ID 99901, gas token HYPE).
 React + Vite, no Web3 libraries: wallets connect through the standard EIP-1193 interface.
 
 ## Run locally
@@ -21,8 +21,8 @@ under Project Settings → Environment Variables.
 
 | Feature | Status |
 |---|---|
-| Wallet connect / disconnect, address, ETH balance | Real |
-| Wrong-network detection + switch/add Robinhood Chain | Real |
+| Wallet connect / disconnect, address, HYPE balance | Real |
+| Wrong-network detection + switch/add Elysium | Real |
 | Block height, gas price, network fee estimate | Real (RPC) |
 | Wallet transaction history | Real (Blockscout API) |
 | Stock prices, charts, ticker | Demo until `VITE_MARKET_API_URL` is set |

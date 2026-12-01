@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { CONTRACTS } from '../config/contracts';
 import { useWallet } from '../hooks/useWallet';
 import { fmtNum, fmtUsd } from '../utils/format';
+import { NETWORK, explorerTxUrl, explorerAddressUrl } from '../config/network';
 import {
   getBorrowData,
   pledgeCollateral,
@@ -201,7 +202,7 @@ export function BorrowSection() {
             </span>
             <span style={{ fontSize: '0.8rem', color: 'var(--txt-dim)' }}>Tx: </span>
             <a
-              href={`https://robinhoodchain.blockscout.com/tx/${txSuccess.hash}`}
+              href={explorerTxUrl(txSuccess.hash)}
               target="_blank"
               rel="noreferrer"
               style={{ color: 'var(--clr-gold)', fontSize: '0.85rem', textDecoration: 'underline' }}
@@ -221,15 +222,20 @@ export function BorrowSection() {
         </button>
 
         <p className="note" style={{ textAlign: 'center', marginTop: '1rem' }}>
-          Isolated lending desk on Robinhood Chain: Collateral and debt are fully managed by verified smart contract{' '}
-          <a
-            href={`https://robinhoodchain.blockscout.com/address/${CONTRACTS.creditLine}`}
-            target="_blank"
-            rel="noreferrer"
-            style={{ color: 'var(--clr-gold)' }}
-          >
-            {CONTRACTS.creditLine?.slice(0, 8)}…{CONTRACTS.creditLine?.slice(-6)}
-          </a>.
+          Isolated lending desk on {NETWORK.name}: Collateral and debt are fully managed by{' '}
+          {CONTRACTS.creditLine ? (
+            <>
+              verified smart contract{' '}
+              <a
+                href={explorerAddressUrl(CONTRACTS.creditLine)}
+                target="_blank"
+                rel="noreferrer"
+                style={{ color: 'var(--clr-gold)' }}
+              >
+                {CONTRACTS.creditLine.slice(0, 8)}…{CONTRACTS.creditLine.slice(-6)}
+              </a>.
+            </>
+          ) : 'a smart contract that is being deployed.'}
         </p>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { NETWORK } from '../config/network';
+import { NETWORK, explorerTxUrl } from '../config/network';
 import { hasTradingContracts } from '../config/contracts';
 import { useNetworkStatus } from '../hooks/useData';
 import { useWallet } from '../hooks/useWallet';
@@ -123,12 +123,12 @@ export function TradePanel({ markets = [], symbol, onSymbol, demo }) {
               <>
                 <h2 id="preview-title" style={{ color: 'var(--clr-up)' }}>✅ Trade Executed!</h2>
                 <p style={{ margin: '0.75rem 0', fontSize: '0.95rem' }}>
-                  Successfully executed swap of <strong>{fmtNum(Number(txSuccess.amount), 4)} {txSuccess.side === 'buy' ? 'USDG' : txSuccess.symbol}</strong> for estimated <strong>{fmtNum(txSuccess.receive, 4)} {txSuccess.side === 'buy' ? txSuccess.symbol : 'USDG'}</strong> on Robinhood Chain.
+                  Successfully executed swap of <strong>{fmtNum(Number(txSuccess.amount), 4)} {txSuccess.side === 'buy' ? 'USDG' : txSuccess.symbol}</strong> for estimated <strong>{fmtNum(txSuccess.receive, 4)} {txSuccess.side === 'buy' ? txSuccess.symbol : 'USDG'}</strong> on {NETWORK.name}.
                 </p>
                 <div style={{ margin: '1rem 0', padding: '0.75rem', background: 'var(--surface-3)', borderRadius: '8px', wordBreak: 'break-all' }}>
                   <span style={{ fontSize: '0.8rem', color: 'var(--txt-dim)', display: 'block', marginBottom: '0.25rem' }}>Transaction Hash:</span>
                   <a
-                    href={`https://robinhoodchain.blockscout.com/tx/${txSuccess.hash}`}
+                    href={explorerTxUrl(txSuccess.hash)}
                     target="_blank"
                     rel="noreferrer"
                     style={{ color: 'var(--clr-gold)', fontSize: '0.85rem', textDecoration: 'underline' }}

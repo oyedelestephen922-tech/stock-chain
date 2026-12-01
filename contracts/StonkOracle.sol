@@ -4,7 +4,7 @@ pragma solidity 0.8.24;
 /**
  * @title StonkOracle
  * @notice Chainlink price feed aggregator with 26-hour staleness safety
- * and owner overrides for tokenized equities on Robinhood Chain.
+ * and owner overrides for tokenized equities on Elysium.
  */
 
 interface AggregatorV3Interface {

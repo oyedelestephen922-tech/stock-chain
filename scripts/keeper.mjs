@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createWalletClient, createPublicClient, http, defineChain, parseAbi } from 'viem';
+import { createWalletClient, createPublicClient, http, parseAbi } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { getNetwork } from '../contracts/elysium.config.mjs';
 
 function loadEnv() {
   const envPath = path.resolve('.env');
@@ -20,8 +21,8 @@ function loadEnv() {
 }
 loadEnv();
 
-const RPC_URL = process.env.RPC_URL || process.env.VITE_RPC_URL || 'https://rpc.mainnet.chain.robinhood.com';
-const CHAIN_ID = Number(process.env.VITE_CHAIN_ID || 4663);
+const NET = getNetwork();
+const CHAIN_ID = NET.chainId;
 const KEEPER_KEY = process.env.KEEPER_PRIVATE_KEY;
 
 if (!KEEPER_KEY) {
@@ -30,13 +31,6 @@ if (!KEEPER_KEY) {
   process.exit(1);
 }
 
-const robinhoodChain = defineChain({
-  id: CHAIN_ID,
-  name: 'Robinhood Chain',
-  nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-  rpcUrls: { default: { http: [RPC_URL] } },
-  blockExplorers: { default: { name: 'Blockscout', url: 'https://robinhoodchain.blockscout.com' } },
-});
 
 const deploymentPath = path.resolve('contracts/deployment-all.json');
 if (!fs.existsSync(deploymentPath)) {
@@ -48,8 +42,8 @@ if (!fs.existsSync(deploymentPath)) {
 const deployment = JSON.parse(fs.readFileSync(deploymentPath, 'utf8'));
 const account = privateKeyToAccount(KEEPER_KEY.startsWith('0x') ? KEEPER_KEY : `0x${KEEPER_KEY}`);
 
-const publicClient = createPublicClient({ chain: robinhoodChain, transport: http() });
-const walletClient = createWalletClient({ account, chain: robinhoodChain, transport: http() });
+const publicClient = createPublicClient({ chain: NET.chain, transport: http() });
+const walletClient = createWalletClient({ account, chain: NET.chain, transport: http() });
 
 const wellAbi = parseAbi([
   'function rebalance(int24 newTickLower, int24 newTickUpper) external',
@@ -60,7 +54,7 @@ const wellAbi = parseAbi([
 
 console.log(`🤖 StonkWell Autonomous Keeper Bot Initialized`);
 console.log(`Keeper Address: ${account.address}`);
-console.log(`Target Network: Robinhood Chain (${CHAIN_ID})`);
+console.log(`Target Network: ${NET.name} (${CHAIN_ID})`);
 console.log(`Monitoring ${Object.keys(deployment.contracts.wells).length} Wells...\n`);
 
 async function runKeeperCycle() {

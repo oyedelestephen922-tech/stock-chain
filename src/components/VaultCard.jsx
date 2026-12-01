@@ -3,6 +3,7 @@ import { WELLS } from '../config/contracts';
 import { useWallet } from '../hooks/useWallet';
 import { fmtCompactUsd, fmtNum, fmtPct, fmtUsd } from '../utils/format';
 import { depositUSDG, redeemInKind, getUserWellPosition } from '../services/vaults';
+import { explorerTxUrl } from '../config/network';
 
 const RISK_LEVEL = { Lower: 1, Moderate: 2, High: 3 };
 
@@ -157,7 +158,7 @@ export function VaultCard({ vault, demo }) {
                 <div style={{ margin: '1rem 0', padding: '0.75rem', background: 'var(--surface-3)', borderRadius: '8px', wordBreak: 'break-all' }}>
                   <span style={{ fontSize: '0.8rem', color: 'var(--txt-dim)', display: 'block', marginBottom: '0.25rem' }}>Transaction Hash:</span>
                   <a
-                    href={`https://robinhoodchain.blockscout.com/tx/${txSuccess.hash}`}
+                    href={explorerTxUrl(txSuccess.hash)}
                     target="_blank"
                     rel="noreferrer"
                     style={{ color: 'var(--clr-gold)', fontSize: '0.85rem', textDecoration: 'underline' }}

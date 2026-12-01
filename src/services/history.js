@@ -5,7 +5,7 @@ import { NETWORK } from '../config/network';
  * of the configured explorer. Returns the most recent transactions.
  */
 export async function getWalletTransactions(address, { signal } = {}) {
-  const res = await fetch(`${NETWORK.explorerUrl}/api/v2/addresses/${address}/transactions`, { signal });
+  const res = await fetch(`${NETWORK.explorerApiUrl}/v2/addresses/${address}/transactions`, { signal });
   if (res.status === 404) return []; // address has no activity yet
   if (!res.ok) throw new Error(`Explorer responded ${res.status}`);
   const json = await res.json();

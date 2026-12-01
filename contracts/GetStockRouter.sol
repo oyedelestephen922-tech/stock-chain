@@ -3,7 +3,7 @@ pragma solidity 0.8.24;
 
 /**
  * @title GetStockRouter
- * @notice DEX swap aggregator router for Robinhood Chain.
+ * @notice DEX swap aggregator router for Elysium.
  * Scans Uniswap v3 pools, handles atomic multicall routing, exact-input split trades,
  * and slippage enforcement with 0% added aggregator fees.
  */
@@ -99,7 +99,7 @@ contract GetStockRouter is IUniswapV3SwapCallback {
         require(params.steps.length > 0, "NO_STEPS");
         require(params.amountInTotal > 0, "ZERO_INPUT");
 
-        // Handle native ETH or ERC20 input
+        // Handle native HYPE or ERC20 input
         if (msg.value > 0) {
             require(params.tokenIn == WETH9, "ETH_REQUIRES_WETH");
             require(msg.value >= params.amountInTotal, "INSUFFICIENT_ETH");
@@ -141,7 +141,7 @@ contract GetStockRouter is IUniswapV3SwapCallback {
         totalAmountOut = balanceAfter - balanceBefore;
         require(totalAmountOut >= params.amountOutMinimum, "SLIPPAGE_EXCEEDED");
 
-        // If output is WETH and recipient wants ETH
+        // If output is wrapped native (WHYPE) and recipient wants native HYPE
         if (params.tokenOut == WETH9 && params.recipient == msg.sender && address(this).balance >= totalAmountOut) {
             IWETH(WETH9).withdraw(totalAmountOut);
             (bool ethSent, ) = params.recipient.call{value: totalAmountOut}("");

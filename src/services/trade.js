@@ -1,17 +1,18 @@
 import { encodeFunctionData, parseAbi } from 'viem';
 import { CONTRACTS } from '../config/contracts';
 import { CANONICAL_TOKENS } from '../config/tokens';
+import { NETWORK } from '../config/network';
 import { ERC20_SELECTORS } from '../abi/erc20';
 import routerAbi from '../abi/GetStockRouter.json';
 
 /**
- * Trade quoting and execution for Robinhood Chain.
+ * Trade quoting and execution on the configured network (Elysium).
  * Interacts with GetStockRouter and verified Uniswap V3 pools.
  */
 const DEMO_LIQUIDITY_USD = 2_500_000;
 const SWAP_GAS_UNITS = 180_000n;
 
-// Verified active pools on Robinhood Chain Mainnet (Chain ID: 4663)
+// TODO(Elysium): these pool/token addresses are from Robinhood Chain (4663) and must be replaced with Elysium ones.
 const CANONICAL_POOLS = {
   NVDA: '0xd4EB21209C4D6093f80B5b84f5C45cc093EA14a3',
   TSLA: '0xf4ACdAEEB7022862A763C9B1B885e11191c889E3',
@@ -103,7 +104,7 @@ async function resolvePoolAddress(provider, symbol, tokenA, tokenB) {
     }
   }
 
-  throw new Error(`No Uniswap V3 pool found for ${symbol} on Robinhood Chain.`);
+  throw new Error(`No Uniswap V3 pool found for ${symbol} on ${NETWORK.name}.`);
 }
 
 export async function executeTrade({ side, symbol, amount, minReceive, account, provider, onStatus }) {

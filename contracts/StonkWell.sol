@@ -3,7 +3,7 @@ pragma solidity 0.8.24;
 
 /**
  * @title StonkWell
- * @notice ERC-4626 Single-Sided Liquidity Well for tokenized equities on Robinhood Chain.
+ * @notice ERC-4626 Single-Sided Liquidity Well for tokenized equities on Elysium.
  * Accepts single-sided USDG, mints yield-bearing w{TICKER} shares,
  * manages automated concentrated liquidity via StonkPosition,
  * compounds 70% of fees via StonkFeeRouter, and allows in-kind exit via redeemInKind().

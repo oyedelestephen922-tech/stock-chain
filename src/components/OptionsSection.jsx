@@ -4,6 +4,7 @@ import { CANONICAL_TOKENS, EQUITIES_LIST } from '../config/tokens';
 import { useWallet } from '../hooks/useWallet';
 import { fmtNum, fmtUsd } from '../utils/format';
 import { writeOption, fillOption, DESTOCKS_MARKETS } from '../services/options';
+import { NETWORK, explorerTxUrl, explorerAddressUrl } from '../config/network';
 
 export function OptionsSection() {
   const wallet = useWallet();
@@ -102,7 +103,7 @@ export function OptionsSection() {
       <div className="vault-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
           <span style={{ fontSize: '0.8rem', color: 'var(--txt-dim)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            DeStocks Protocol · Robinhood Chain
+            DeStocks Protocol · {NETWORK.name}
           </span>
           <h3 style={{ margin: '0.25rem 0' }}>Fully Collateralised Weekly Options</h3>
           <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--txt-dim)' }}>
@@ -112,7 +113,7 @@ export function OptionsSection() {
         <div style={{ textAlign: 'right' }}>
           <span style={{ fontSize: '0.8rem', color: 'var(--txt-dim)' }}>Chainlink Oracle Feed</span>
           <div style={{ fontSize: '0.85rem', fontFamily: 'monospace' }}>
-            <a href={`https://robinhoodchain.blockscout.com/address/${equity.feed}`} target="_blank" rel="noreferrer" style={{ color: 'var(--clr-gold)' }}>
+            <a href={explorerAddressUrl(equity.feed)} target="_blank" rel="noreferrer" style={{ color: 'var(--clr-gold)' }}>
               {equity.feed?.slice(0, 10)}…{equity.feed?.slice(-6)}
             </a>
           </div>
@@ -215,7 +216,7 @@ export function OptionsSection() {
               </span>
               <span style={{ fontSize: '0.8rem', color: 'var(--txt-dim)' }}>Tx: </span>
               <a
-                href={`https://robinhoodchain.blockscout.com/tx/${txSuccess.hash}`}
+                href={explorerTxUrl(txSuccess.hash)}
                 target="_blank"
                 rel="noreferrer"
                 style={{ color: 'var(--clr-gold)', fontSize: '0.85rem', textDecoration: 'underline' }}
