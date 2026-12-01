@@ -145,7 +145,7 @@ async function runVault(sym, vault, now) {
   }
   const [price, updatedAt] = await read(C.oracle, 'oracle', 'latest', [eq.address]);
   const [minOtm, minPrem, maxAge] = await Promise.all([read(vault, 'vault', 'minOtmBps'), read(vault, 'vault', 'minPremiumBps'), read(vault, 'vault', 'maxPriceAge')]);
-  if (price === 0n || now > updatedAt + maxAge) { log(`! ${sym} vault: no fresh oracle price, not starting a round`); return; }
+  if (price === 0n || now > updatedAt + BigInt(maxAge)) { log(`! ${sym} vault: no fresh oracle price, not starting a round`); return; }
   const free = (await pub.readContract({ address: eq.address, abi: ERC20, functionName: 'balanceOf', args: [vault] })) - (await read(vault, 'vault', 'pendingDeposits')) - (await read(vault, 'vault', 'reservedAssets'));
   if (free <= 0n) return;
 
