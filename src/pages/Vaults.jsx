@@ -89,9 +89,9 @@ function VaultCard({ v, price, busy, run, connected }) {
       </header>
       <div className="quote">
         <div><span>In the vault</span><strong className="tabular">{fmtNum(v.totalAssets, 4)} {v.symbol}</strong></div>
-        <div><span>Oracle price</span><span className="tabular">{price ? fmtUsd(price) : '--'}</span></div>
+        <div><span>Oracle price</span><span className="tabular">{price ? fmtUsd(price) : <span className="dim">Waiting for the keeper</span>}</span></div>
         <div><span>This week</span><span>{v.round ? `${fmtNum(v.round.sold, 4)} / ${fmtNum(v.round.written, 4)} sold · strike ${fmtUsd(v.round.strike)} · ${fmtDate(v.round.expiry)}` : 'No round running'}</span></div>
-        <div><span>Last round paid</span><span className="tabular">{v.lastRoundPremium ? `${fmtUsd(v.lastRoundPremium)}${lastYield ? ` (${lastYield.toFixed(2)}% of vault)` : ''}` : '--'}</span></div>
+        <div><span>Last round paid</span><span className="tabular">{v.lastRoundPremium ? `${fmtUsd(v.lastRoundPremium)}${lastYield ? ` (${lastYield.toFixed(2)}% of vault)` : ''}` : <span className="dim">No round finished yet</span>}</span></div>
         <div><span>Queued</span><span className="tabular">{fmtNum(v.pendingDeposits, 4)} in · {fmtNum(v.pendingWithdrawShares, 4)} shares out</span></div>
       </div>
 

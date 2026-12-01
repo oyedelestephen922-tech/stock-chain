@@ -76,7 +76,7 @@ export function CashOptionsSection() {
               <button className={isCall ? 'is-on is-buy' : ''} onClick={() => setIsCall(true)} aria-pressed={isCall}>Calls</button>
               <button className={!isCall ? 'is-on is-sell' : ''} onClick={() => setIsCall(false)} aria-pressed={!isCall}>Puts</button>
             </div>
-            <span className="opt-spot">Oracle <strong className="tabular">{oracle ? fmtUsd(oracle.price) : '--'}</strong>{oracle && <span className="dim"> · {Math.max(0, Math.round((now - oracle.updatedAt) / 60))} min ago</span>}</span>
+            <span className="opt-spot">Oracle <strong className="tabular">{oracle ? fmtUsd(oracle.price) : <span className="dim">waiting for the keeper</span>}</strong>{oracle && <span className="dim"> · {Math.max(0, Math.round((now - oracle.updatedAt) / 60))} min ago</span>}</span>
           </div>
         )}
       </div>
