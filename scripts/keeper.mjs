@@ -51,6 +51,7 @@ const pub = createPublicClient({ chain: NET.chain, transport: http(NET.rpcUrl, {
 const wallet = createWalletClient({ account, chain: NET.chain, transport: http(NET.rpcUrl) });
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+let failures = 0; // any failed step makes a --once run exit non-zero, so GitHub shows it red
 const read = (address, name, functionName, args = []) => pub.readContract({ address, abi: A[name], functionName, args });
 
 async function send(label, address, name, functionName, args = []) {
@@ -183,9 +184,11 @@ async function buyback() {
 async function pass() {
   const keeperOnChain = await read(C.oracle, 'oracle', 'keeper');
   if (keeperOnChain.toLowerCase() !== account.address.toLowerCase()) throw new Error(`This key (${account.address}) is not the oracle's keeper (${keeperOnChain}).`);
+  const gas = await pub.getBalance({ address: account.address });
+  if (gas === 0n) throw new Error(`The keeper wallet ${account.address} has no HYPE for gas. Send it some HYPE on ${NET.name}.`);
   const maxDev = Number(await read(C.oracle, 'oracle', 'maxDeviationBps'));
   const now = (await pub.getBlock()).timestamp; // chain time, not the machine clock
-  const step = async (name, fn) => { try { await fn(); } catch (e) { log(`✗ ${name}: ${(e.shortMessage || e.message).split('\n')[0]}`); } };
+  const step = async (name, fn) => { try { await fn(); } catch (e) { failures++; log(`✗ ${name}: ${(e.shortMessage || e.message).split('\n')[0]}`); } };
 
   let prices = {};
   await step('exchange prices', async () => { const r = await exchangePrices(); prices = r.prices; log(`prices from ${r.source}: ${Object.keys(prices).length} stocks`); });
@@ -197,6 +200,8 @@ async function pass() {
 
 log(`keeper ${account.address} on ${NET.name}${DRY ? ' (dry run)' : ''}`);
 do {
-  await pass().catch((e) => log(`✗ ${e.message}`));
+  await pass().catch((e) => { failures++; log(`✗ ${e.message}`); });
+  if (ONCE && failures) process.exitCode = 1;
+  if (!ONCE) failures = 0;
   if (!ONCE) await new Promise((r) => setTimeout(r, INTERVAL));
 } while (!ONCE);
