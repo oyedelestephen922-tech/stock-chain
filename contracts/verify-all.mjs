@@ -21,7 +21,7 @@ if (!fs.existsSync(recordPath)) {
 }
 const record = JSON.parse(fs.readFileSync(recordPath, 'utf8'));
 const COMPILER = 'v' + require('solc').version().replace(/\.Emscripten.*$/, ''); // v0.8.24+commit.e11b9ed9
-const input = solcInput();
+const input = solcInput({ eol: record.sourceLineEndings || 'lf' });
 const API = NET.explorerApiUrl;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -67,8 +67,9 @@ async function main() {
       failed++;
       console.warn(`❌ ${t.name} ${t.address}: ${e.message}`);
       console.warn(`   Verify by hand: ${NET.explorerUrl}/address/${t.address}/contract-verification`);
-      console.warn(`   Method "Solidity (Single file)", compiler ${COMPILER}, EVM "paris", optimizer on, 200 runs,`);
-      console.warn(`   paste contracts/${t.file}. Constructor args (ABI-encoded): ${record.constructorArgs[t.address.toLowerCase()]?.args}`);
+      console.warn(`   Method "Solidity (Standard JSON input)", compiler ${COMPILER}: upload contracts/verify-input.json (written now).`);
+      console.warn(`   Constructor args (ABI-encoded): ${record.constructorArgs[t.address.toLowerCase()]?.args}`);
+      fs.writeFileSync('contracts/verify-input.json', JSON.stringify(input));
     }
   }
   if (failed) process.exitCode = 1;

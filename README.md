@@ -18,6 +18,12 @@ cp .env.example .env     # Windows: copy .env.example .env
 npm run dev              # http://localhost:5173
 ```
 
+## Live deployment
+
+| Contract | Address | Status |
+|---|---|---|
+| ElyOptions | [`0x71Ea2addD7C667bdb6766150BC8dbB7e6c793F51`](https://elysium.kinetiq.xyz/explorer/address/0x71Ea2addD7C667bdb6766150BC8dbB7e6c793F51) | Verified, 8 stocks listed, 1% fee |
+
 ## Deploy the options contract (Elysium mainnet)
 
 You need a wallet with a little HYPE for gas. Put its key in `.env` on your own machine only.

@@ -6,3 +6,4 @@ dist-single
 contracts/out
 /cache
 /lib
+contracts/verify-input.json

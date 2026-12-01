@@ -1,0 +1,30 @@
+{
+  "network": {
+    "name": "Elysium",
+    "chainId": 99901
+  },
+  "deployedAt": "2026-12-01T20:52:50.000Z",
+  "deployer": "0x9975e9551852e9AbC0280Fbf71e56E0A1d7c8C34",
+  "contracts": {
+    "options": {
+      "address": "0x71Ea2addD7C667bdb6766150BC8dbB7e6c793F51",
+      "block": 14835498,
+      "txHash": "0x86e023d69b1e5b8616ccc9bb2b2c9fe21c2d03f83ca834d50bc9283840987ec4"
+    }
+  },
+  "constructorArgs": {
+    "0x71ea2addd7c667bdb6766150bc8dbb7e6c793f51": {
+      "name": "ElyOptions",
+      "values": [
+        "0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65",
+        "0x9975e9551852e9AbC0280Fbf71e56E0A1d7c8C34",
+        "0x9975e9551852e9AbC0280Fbf71e56E0A1d7c8C34",
+        "100"
+      ],
+      "args": "000000000000000000000000b47c4c8f73f009cc0c0d3f92b388d13e293f0b650000000000000000000000009975e9551852e9abc0280fbf71e56e0a1d7c8c340000000000000000000000009975e9551852e9abc0280fbf71e56e0a1d7c8c340000000000000000000000000000000000000000000000000000000000000064"
+    }
+  },
+  "sourceLineEndings": "crlf",
+  "pendingOwner": null,
+  "verified": "2026-12-01: Pass - Verified on the Elysium Blockscout explorer"
+}

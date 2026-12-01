@@ -7,10 +7,17 @@ import solc from 'solc';
 
 export const SOURCES = ['ElyOptions.sol'];
 
-export function solcInput() {
+/**
+ * Line endings are part of the source hash solc embeds in the bytecode, and Git on Windows checks
+ * files out with CRLF. Normalising makes the build identical on every OS (default LF).
+ * The first Elysium deployment was compiled on Windows with CRLF; its record says so and
+ * verify-all.mjs passes that through.
+ */
+export function solcInput({ eol = 'lf' } = {}) {
+  const read = (f) => fs.readFileSync(path.resolve('contracts', f), 'utf8').replace(/\r?\n/g, eol === 'crlf' ? '\r\n' : '\n');
   return {
     language: 'Solidity',
-    sources: Object.fromEntries(SOURCES.map((f) => [f, { content: fs.readFileSync(path.resolve('contracts', f), 'utf8') }])),
+    sources: Object.fromEntries(SOURCES.map((f) => [f, { content: read(f) }])),
     settings: {
       optimizer: { enabled: true, runs: 200 },
       evmVersion: 'paris', // no PUSH0 / transient storage: safe on any EVM chain

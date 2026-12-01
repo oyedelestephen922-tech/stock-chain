@@ -1,0 +1,2 @@
+# Solidity sources compile to the same bytecode on every OS
+*.sol text eol=lf

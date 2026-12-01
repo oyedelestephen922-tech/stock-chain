@@ -91,6 +91,7 @@ async function main() {
         args: encodeDeployData({ abi: art.abi, bytecode: '0x', args }).slice(2),
       },
     },
+    sourceLineEndings: 'lf', // compile.mjs normalises to LF; verify-all.mjs reads this
     pendingOwner: owner && owner !== account.address ? owner : null,
   };
   fs.writeFileSync(`contracts/deployment-elysium-${chainId}.json`, JSON.stringify(record, null, 2) + '\n');
