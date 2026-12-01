@@ -2,14 +2,21 @@
 // Network: Elysium (99901)
 export const CONTRACTS = {
   options: '0x71Ea2addD7C667bdb6766150BC8dbB7e6c793F51',
-  cashOptions: '',
-  oracle: '',
-  buyback: '',
+  cashOptions: '0x27636FA76cd72DB7D68b2252cF6Adea1426ac4eF',
+  oracle: '0xcA35C8FDd6B2Fe11369cE0c76a507dF74BD4AdE3',
+  buyback: '0x83338Ee923004b287ce56E5591b62c13dC51Bb09',
 };
 
 // One covered-call vault per EQX stock.
 export const VAULTS = {
-
+  TSLA: '0x56657a68f310DE443c04efFA43a0BF9f77FFf9ed',
+  NVDA: '0x2F241Cd9c4D7021eC8682a0dac5819F24329f566',
+  AAPL: '0x703380Bf16b65DF844E23183073191b57cA5240f',
+  MSFT: '0x074560123998cE79e9F521E732fB6f4bd8e450B5',
+  AMZN: '0xb3c0347d4a5805C5BBFd6F69dDE7D7e0FDCdD71e',
+  META: '0x0f55E0F558973da333197ff86E5f9F956e30f381',
+  GOOGL: '0x2992D28D43E008a9F1C3600E37C205ED0DA22C6C',
+  SPY: '0xd3e22FC3cA97B82760779F6d29179cBd940033ff',
 };
 
 // Block the first ElyChain contract was deployed in (lower bound for event queries).

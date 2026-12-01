@@ -33,7 +33,17 @@ const targets = Object.entries(record.constructorArgs).map(([address, c]) => ({
   eol: c.eol || record.sourceLineEndings || 'lf',
 }));
 
+async function isVerified(address) {
+  try {
+    const j = await (await fetch(`${API}?module=contract&action=getsourcecode&address=${address}`)).json();
+    return Boolean(j.result?.[0]?.SourceCode);
+  } catch {
+    return false;
+  }
+}
+
 async function verify(t) {
+  if (await isVerified(t.address)) return 'already verified';
   const input = solcInput({ eol: t.eol });
   const ctor = record.constructorArgs[t.address.toLowerCase()]?.args || '';
   const form = new URLSearchParams({
