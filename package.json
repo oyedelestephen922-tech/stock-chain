@@ -10,8 +10,11 @@
     "test:contracts": "forge test",
     "test:fork": "node contracts/test/fork-e2e.mjs",
     "test:swap": "node contracts/test/swap-sim.mjs",
+    "test:keeper-fork": "node contracts/test/keeper-fork-e2e.mjs",
     "deploy:all": "node contracts/compile.mjs && node contracts/deploy-all.mjs",
-    "verify:all": "node contracts/verify-all.mjs"
+    "deploy:keeper": "node contracts/compile.mjs && node contracts/deploy-keeper.mjs",
+    "verify:all": "node contracts/verify-all.mjs",
+    "keeper": "node scripts/keeper.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",
