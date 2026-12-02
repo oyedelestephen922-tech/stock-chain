@@ -1,5 +1,6 @@
 import { SOCIALS } from '../config/site';
 import { LogoMark } from './Logo';
+import { ChainCA } from './ChainCA';
 
 const LINKS = [
   ['Markets', '#/markets'], ['Trade', '#/trade'], ['Options', '#/options'], ['Vaults', '#/vaults'], ['Docs', '#/docs'],
@@ -14,6 +15,7 @@ export function Footer({ reduced, onToggleMotion }) {
           <LogoMark size={56} />
           <p className="footer-word shimmer-text">ElyChain</p>
           <p className="footer-tag">The financial markets, connected.</p>
+          <ChainCA variant="footer" />
         </div>
         <nav className="footer-links" aria-label="Footer">
           {LINKS.map(([l, h]) => <a key={l} href={h}>{l}</a>)}

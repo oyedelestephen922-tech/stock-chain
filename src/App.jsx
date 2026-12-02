@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
+import { ChainCA } from './components/ChainCA';
 import { WalletModal } from './components/WalletModal';
 import { useMotion } from './hooks/useMotion';
 import { useRoute } from './hooks/useRoute';
@@ -48,6 +49,7 @@ export default function App() {
   return (
     <>
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
+      <ChainCA variant="bar" />
       <Navbar route={route} theme={theme} onToggleTheme={toggle} />
       <main id="main" tabIndex={-1}>
         <Suspense fallback={<div className="page-loading" aria-live="polite">Loading…</div>}>{page}</Suspense>

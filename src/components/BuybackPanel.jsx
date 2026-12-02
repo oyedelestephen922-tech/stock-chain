@@ -3,6 +3,7 @@ import { explorerAddressUrl } from '../config/network';
 import { loadBuyback } from '../services/vaults';
 import { fmtNum, fmtUsd, shortAddress } from '../utils/format';
 import { SectionHead } from './SectionHead';
+import { ChainCA } from './ChainCA';
 
 /** Live $CHAIN buyback-and-burn totals, read from the ChainBuyback contract. */
 export function BuybackPanel() {
@@ -20,7 +21,8 @@ export function BuybackPanel() {
             <div className="stat"><span className="stat-value tabular">{data.buys}</span><span className="stat-label">Buybacks so far</span></div>
           </div>
         )}
-        {data && <p className="note burn-note">{data.chain ? <>Burning <a href={explorerAddressUrl(data.chain)} target="_blank" rel="noreferrer">$CHAIN {shortAddress(data.chain)}</a>.</> : '$CHAIN is not live on Elysium yet: fees accumulate here and buybacks start at launch.'} Contract: <a href={explorerAddressUrl(data.address)} target="_blank" rel="noreferrer">{shortAddress(data.address)}</a></p>}
+        <ChainCA variant="panel" />
+        {data && <p className="note burn-note">{data.chain ? <>Burning <a href={explorerAddressUrl(data.chain)} target="_blank" rel="noreferrer">$CHAIN {shortAddress(data.chain)}</a>.</> : '$CHAIN is live. Fees accumulate here until buybacks are switched on for its pool.'} Contract: <a href={explorerAddressUrl(data.address)} target="_blank" rel="noreferrer">{shortAddress(data.address)}</a></p>}
       </div>
     </section>
   );

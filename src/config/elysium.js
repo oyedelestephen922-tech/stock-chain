@@ -58,3 +58,6 @@ export const EQUITIES = [
 
 export const EQUITY_BY_SYMBOL = Object.fromEntries(EQUITIES.map((e) => [e.symbol, e]));
 export const EQUITY_BY_ADDRESS = Object.fromEntries(EQUITIES.map((e) => [e.address.toLowerCase(), e]));
+
+// $CHAIN: launched 2026-12-02 on Montra Markets (https://montramarkets.xyz). Official contract address.
+export const CHAIN_TOKEN = { symbol: 'CHAIN', address: '0x8f3940ab7552d1cfd48e7afae145d450214d91c8', launchpad: 'https://montramarkets.xyz' };
