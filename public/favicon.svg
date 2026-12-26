@@ -5,10 +5,7 @@
       <stop offset=".75" stop-color="#A9792A"/><stop offset="1" stop-color="#F3D27C"/>
     </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="12" fill="#08090B"/>
-  <g fill="none" stroke="url(#g)" stroke-width="6" stroke-linejoin="miter">
-    <path d="M48 11 L21 11 L13 19 L13 45 L21 53 L48 53"/>
-    <path d="M22 32 L37 32 L45 24"/>
-  </g>
-  <path d="M53 16 L50.5 29 L40 18.5 Z" fill="url(#g)"/>
+  <path d="M48 11 L21 11 L13 19 L13 45 L21 53 L48 53" fill="none" stroke="url(#g)" stroke-width="5.5" stroke-linejoin="miter"/>
+  <path d="M35 16 C35 16 45.5 27.5 45.5 35 C45.5 41 40.8 45.5 35 45.5 C29.2 45.5 24.5 41 24.5 35 C24.5 27.5 35 16 35 16 Z" fill="url(#g)"/>
+  <path d="M29 38.5 L33 34.5 L36 37.5 L41 32" fill="none" stroke="#08090B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

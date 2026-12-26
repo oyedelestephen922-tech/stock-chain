@@ -25,10 +25,10 @@ export function LogoMark({ size = 36, animated = true, title = 'ChainInk' }) {
       {[`g${id}`, `s${id}`].map((paint, i) => (
         <g key={paint} className={i ? 'logo-sweep' : undefined} style={i ? { mixBlendMode: 'overlay' } : undefined}>
           <path d="M48 11 L21 11 L13 19 L13 45 L21 53 L48 53" fill="none" stroke={`url(#${paint})`} strokeWidth="5.5" strokeLinejoin="miter" />
-          <path d="M22 32 L37 32 L45 24" fill="none" stroke={`url(#${paint})`} strokeWidth="5.5" strokeLinejoin="miter" />
-          <path d="M53 16 L50.5 29 L40 18.5 Z" fill={`url(#${paint})`} />
+          <path d="M35 16 C35 16 45.5 27.5 45.5 35 C45.5 41 40.8 45.5 35 45.5 C29.2 45.5 24.5 41 24.5 35 C24.5 27.5 35 16 35 16 Z" fill={`url(#${paint})`} />
         </g>
       ))}
+      <path d="M29 38.5 L33 34.5 L36 37.5 L41 32" fill="none" stroke="#08090B" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
