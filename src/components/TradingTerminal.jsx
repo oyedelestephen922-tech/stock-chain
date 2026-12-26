@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { EQUITIES } from '../config/elysium';
+import { EQUITIES } from '../config/ink';
 import { useHistory, useMarkets, useOnchainPrices } from '../hooks/useData';
 import { fmtPct, fmtUsd } from '../utils/format';
 import { DemoBadge } from './DemoBadge';

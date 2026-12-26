@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { EQUITY_BY_SYMBOL, USDC } from '../config/elysium';
+import { EQUITY_BY_SYMBOL, USDG } from '../config/ink';
 import { NETWORK, explorerTxUrl } from '../config/network';
 import { useNetworkStatus, useOnchainPrices } from '../hooks/useData';
 import { useWallet } from '../hooks/useWallet';
@@ -10,7 +10,7 @@ import { DemoBadge } from './DemoBadge';
 
 const SLIPPAGES = [0.5, 1, 2];
 
-/** Spot trading through the live Uniswap v4 pool. Every number shown here comes from the chain. */
+/** Spot trading through the live Uniswap v3 pool. Every number shown here comes from the chain. */
 export function TradePanel({ markets = [], symbol, onSymbol, demo }) {
   const wallet = useWallet();
   const net = useNetworkStatus();
@@ -32,8 +32,8 @@ export function TradePanel({ markets = [], symbol, onSymbol, demo }) {
   const market = markets.find((m) => m.symbol === symbol);
   const poolPrice = pools.data?.[symbol]?.price;
   const slip = custom ? Math.min(50, Math.max(0.01, Number(custom) || 0)) : slippage;
-  const inUnit = side === 'buy' ? USDC.symbol : symbol;
-  const outUnit = side === 'buy' ? symbol : USDC.symbol;
+  const inUnit = side === 'buy' ? USDG.symbol : symbol;
+  const outUnit = side === 'buy' ? symbol : USDG.symbol;
   const invalid = amount !== '' && !(Number(amount) > 0);
 
   useEffect(() => { setAmount(''); setQuote(null); setQuoteErr(null); setTxErr(null); }, [symbol, side]);
@@ -91,7 +91,7 @@ export function TradePanel({ markets = [], symbol, onSymbol, demo }) {
       </label>
 
       <div className="trade-prices">
-        <div><span>Pool price (Uniswap v4)</span><strong className="tabular">{poolPrice ? fmtUsd(poolPrice) : pools.error ? 'Unavailable' : '--'}</strong></div>
+        <div><span>Pool price (Uniswap v3)</span><strong className="tabular">{poolPrice ? fmtUsd(poolPrice) : pools.error ? 'Unavailable' : '--'}</strong></div>
         <div><span>Exchange price {demo && <DemoBadge>Demo</DemoBadge>}</span><span className="tabular">{fmtUsd(market?.price)}</span></div>
       </div>
 
@@ -123,7 +123,7 @@ export function TradePanel({ markets = [], symbol, onSymbol, demo }) {
       </div>
 
       <button className={`btn btn-gold btn-block btn-lg ${side === 'sell' && wallet.isConnected && !wallet.wrongNetwork ? 'btn-sell' : ''}`} onClick={cta.action} disabled={cta.disabled}>{cta.label}</button>
-      <p className="note">Routed through Uniswap’s own v4 contracts on {NETWORK.name}. You approve the exact amount for Permit2 and sign a permit that expires in 30 minutes.</p>
+      <p className="note">Routed through Uniswap’s own v3 contracts on {NETWORK.name}. You approve the exact amount of this trade for Uniswap’s SwapRouter02, then confirm the swap.</p>
 
       {preview && (
         <div className="modal-scrim" onClick={() => !submitting && setPreview(false)}>
@@ -143,7 +143,7 @@ export function TradePanel({ markets = [], symbol, onSymbol, demo }) {
                   <div><span>You receive (quoted)</span><strong className="tabular">{fmtNum(quote.receive, 6)} {outUnit}</strong></div>
                   <div><span>Minimum received</span><span className="tabular">{fmtNum(quote.minReceive, 6)} {outUnit}</span></div>
                   <div><span>Execution price</span><span className="tabular">{fmtUsd(quote.execPrice)}</span></div>
-                  <div><span>Token</span><span>{stock.ticker} (EQX, {stock.decimals} decimals)</span></div>
+                  <div><span>Token</span><span>{stock.ticker} (wrapped xStock, {stock.decimals} decimals)</span></div>
                   <div><span>Network</span><span>{NETWORK.name}</span></div>
                 </div>
                 {statusText && <p className="note note-live">{statusText}</p>}

@@ -2,16 +2,16 @@
 pragma solidity 0.8.24;
 
 /**
- * @title ElyCashOptions
- * @notice Fully collateralised, cash-settled weekly options on EQX stocks, settled automatically
- *         from the keeper's settlement price in ElyOracle.
+ * @title ChainInkCashOptions
+ * @notice Fully collateralised, cash-settled weekly options on wrapped xStocks, settled automatically
+ *         from the keeper's settlement price in ChainInkOracle.
  *
  *  - Expiries are Fridays 21:00 UTC (after the US close). The keeper records one settlement price
- *    per stock per expiry in ElyOracle, checked against the live Uniswap pool.
+ *    per stock per expiry in ChainInkOracle, checked against the live Uniswap pool.
  *  - Covered call: the writer locks `amount` shares. If S > K, holders receive (S - K) / S shares
  *    per share held: the in-the-money value, paid in the stock itself.
- *  - Cash-secured put: the writer locks strike x amount USDC. If S < K, holders receive (K - S)
- *    USDC per share held.
+ *  - Cash-secured put: the writer locks strike x amount USDG. If S < K, holders receive (K - S)
+ *    USDG per share held.
  *  - Premiums are held in escrow until expiry. On settlement the writer is credited the premium
  *    (less the protocol fee). If no settlement price is recorded within the oracle's window, the
  *    expiry is VOID: holders get their premium back and writers get all their collateral back.
@@ -31,14 +31,14 @@ interface IERC20Decimals {
     function decimals() external view returns (uint8);
 }
 
-interface IElyOracle {
+interface IChainInkOracle {
     function isListed(address token) external view returns (bool);
     function isExpiry(uint256 t) external pure returns (bool);
     function settlementPrice(address token, uint256 expiry) external view returns (uint256);
     function SETTLE_WINDOW() external view returns (uint256);
 }
 
-contract ElyCashOptions {
+contract ChainInkCashOptions {
     struct Offer {
         address writer;
         address underlying;
@@ -46,11 +46,11 @@ contract ElyCashOptions {
         bool cancelled;
         bool writerSettled;
         uint64 expiry;
-        uint256 strike;      // USDC units per whole share
-        uint256 premium;     // USDC units per whole share
+        uint256 strike;      // USDG units per whole share
+        uint256 premium;     // USDG units per whole share
         uint256 amount;      // underlying units written
         uint256 sold;        // underlying units sold
-        uint256 collateral;  // collateral held: shares (call) or USDC (put)
+        uint256 collateral;  // collateral held: shares (call) or USDG (put)
         uint256 escrow;      // premiums paid and not yet released
         uint256 paidOut;     // in-the-money payouts already claimed by holders
     }
@@ -60,7 +60,7 @@ contract ElyCashOptions {
     uint256 public constant MAX_DURATION = 182 days;
 
     address public immutable stable;
-    IElyOracle public immutable oracle;
+    IChainInkOracle public immutable oracle;
 
     address public owner;
     address public pendingOwner;
@@ -115,7 +115,7 @@ contract ElyCashOptions {
         if (stable_ == address(0) || oracle_ == address(0) || owner_ == address(0) || feeRecipient_ == address(0)) revert BadParam();
         if (feeBps_ > MAX_FEE_BPS) revert BadParam();
         stable = stable_;
-        oracle = IElyOracle(oracle_);
+        oracle = IChainInkOracle(oracle_);
         owner = owner_;
         feeRecipient = feeRecipient_;
         feeBps = feeBps_;

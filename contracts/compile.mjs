@@ -1,17 +1,15 @@
-// Compiles the Elysium contracts with the solc version pinned in package.json.
+// Compiles the ChainInk contracts with the solc version pinned in package.json.
 // Output: contracts/compiled/<Name>.json (abi + bytecode) and src/abi/<Name>.json (abi only, for the app).
 // verify-all.mjs rebuilds exactly this Standard-JSON input, so keep the two in sync via SOLC_INPUT.
 import fs from 'node:fs';
 import path from 'node:path';
 import solc from 'solc';
 
-export const SOURCES = ['ElyOptions.sol', 'ElyOracle.sol', 'ElyCashOptions.sol', 'ElyCallVault.sol', 'ChainBuyback.sol'];
+export const SOURCES = ['ChainInkOptions.sol', 'ChainInkOracle.sol', 'ChainInkCashOptions.sol', 'ChainInkCallVault.sol', 'ChainBuyback.sol'];
 
 /**
  * Line endings are part of the source hash solc embeds in the bytecode, and Git on Windows checks
  * files out with CRLF. Normalising makes the build identical on every OS (default LF).
- * The first Elysium deployment was compiled on Windows with CRLF; its record says so and
- * verify-all.mjs passes that through.
  */
 export function solcInput({ eol = 'lf' } = {}) {
   const read = (f) => fs.readFileSync(path.resolve('contracts', f), 'utf8').replace(/\r?\n/g, eol === 'crlf' ? '\r\n' : '\n');

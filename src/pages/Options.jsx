@@ -5,7 +5,7 @@ import { SectionHead } from '../components/SectionHead';
 
 const MARKETS = [
   ['cash', 'Cash-settled · weekly', 'Settled automatically at Friday’s close from the oracle price. Nothing to do at expiry.'],
-  ['physical', 'Physical · exercise anytime', 'No oracle at all. Holders swap shares for USDC at the strike whenever they choose, up to expiry.'],
+  ['physical', 'Physical · exercise anytime', 'No oracle at all. Holders swap shares for USDG at the strike whenever they choose, up to expiry.'],
 ];
 
 export default function Options() {
@@ -16,7 +16,7 @@ export default function Options() {
         <div className="wrap">
           <SectionHead
             title="Options"
-            sub="Earn premium on EQX stocks or USDC you hold by writing covered calls and cash-secured puts, or buy them for defined-risk exposure. Every option is fully collateralised."
+            sub="Earn premium on wrapped xStocks or USDG you hold by writing covered calls and cash-secured puts, or buy them for defined-risk exposure. Every option is fully collateralised."
           />
           <div className="market-pick" role="tablist" aria-label="Option market">
             {MARKETS.map(([k, l, d]) => (

@@ -1,6 +1,7 @@
-# Runs the ElyChain keeper every 15 minutes on GitHub's servers.
+# Runs the ChainInk keeper every 15 minutes on GitHub's servers.
 # Setup (GitHub repo → Settings → Secrets and variables → Actions → New repository secret):
-#   KEEPER_PRIVATE_KEY      the keeper wallet's key (NOT the deployer's)
+#   KEEPER_PRIVATE_KEY      the Ink keeper wallet's key (NOT the deployer's), from npm run wallets:new
+# The bot does nothing until contracts/deployment-ink-57073.json is committed (after npm run deploy:all).
 #   ALPACA_API_KEY_ID       optional, for Alpaca prices (Yahoo is used otherwise)
 #   ALPACA_API_SECRET_KEY   optional
 # GitHub may delay scheduled runs by several minutes; the contracts allow for that (72-hour windows).

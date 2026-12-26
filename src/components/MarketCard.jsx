@@ -17,7 +17,7 @@ export function MarketCard({ market, onchain }) {
         <span className="price tabular">{fmtUsd(market.price)}</span>
         <span className={`chg tabular ${up ? 'txt-up' : 'txt-down'}`}>{fmtPct(market.change24h)}</span>
       </div>
-      <p className="market-onchain" title="Mid price of the EQX/USDC Uniswap v4 pool on Elysium">
+      <p className="market-onchain" title="Mid price of the token’s USDG Uniswap v3 pool on Ink">
         <span>On-chain</span>
         <span className="tabular">{onchain?.price ? fmtUsd(onchain.price) : '--'}</span>
         {gap != null && <span className={`tabular ${Math.abs(gap) > 2 ? 'txt-down' : 'dim'}`}>{gap >= 0 ? '+' : ''}{gap.toFixed(2)}% vs exchange</span>}

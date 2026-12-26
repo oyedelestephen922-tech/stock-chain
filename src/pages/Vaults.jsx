@@ -46,7 +46,7 @@ export default function Vaults() {
     <>
       <section className="section section-first section-tight">
         <div className="wrap">
-          <SectionHead title="Covered-call vaults" sub="Deposit an EQX stock. Each week the vault writes a cash-settled covered call above the market and pays the USDC premium to depositors. You keep the stock unless it rallies past the strike, in which case part of the gain above the strike goes to the option buyer." />
+          <SectionHead title="Covered-call vaults" sub="Deposit a wrapped xStock (wSPYx, wTSLAx or wPLTRx). Each week the vault writes a cash-settled covered call above the market and pays the USDG premium to depositors. You keep the stock unless it rallies past the strike, in which case part of the gain above the strike goes to the option buyer." />
         </div>
       </section>
       <section className="section">

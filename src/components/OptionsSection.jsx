@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CONTRACTS } from '../config/contracts';
-import { EQUITIES, EQUITY_BY_SYMBOL, USDC } from '../config/elysium';
+import { EQUITIES, EQUITY_BY_SYMBOL, USDG } from '../config/ink';
 import { NETWORK, explorerAddressUrl, explorerTxUrl } from '../config/network';
 import { useMarkets, useOnchainPrices } from '../hooks/useData';
 import { useWallet } from '../hooks/useWallet';
@@ -81,7 +81,7 @@ export function OptionsSection() {
     <div className="opt">
       <header className="opt-head panel">
         <div>
-          <p className="eyebrow">ElyOptions · {NETWORK.name}</p>
+          <p className="eyebrow">ChainInkOptions · {NETWORK.name}</p>
           <h2 className="opt-title">Covered calls and cash-secured puts</h2>
           <p className="dim">Fully collateralised. Settled by delivery at the strike, no price oracle. Exercise any time up to expiry.</p>
         </div>
@@ -134,8 +134,8 @@ export function OptionsSection() {
       <section className="opt-explain panel">
         <h3>How settlement works</h3>
         <div className="opt-explain-grid">
-          <div><h4>Covered call</h4><p>The writer locks the shares. Until expiry, the holder can pay the strike in USDC and take the shares. If they never do, the writer reclaims the shares after expiry. The writer keeps the premium either way.</p></div>
-          <div><h4>Cash-secured put</h4><p>The writer locks strike × size in USDC. Until expiry, the holder can hand over the shares and take the USDC. If they never do, the writer reclaims the USDC after expiry.</p></div>
+          <div><h4>Covered call</h4><p>The writer locks the shares. Until expiry, the holder can pay the strike in USDG and take the shares. If they never do, the writer reclaims the shares after expiry. The writer keeps the premium either way.</p></div>
+          <div><h4>Cash-secured put</h4><p>The writer locks strike × size in USDG. Until expiry, the holder can hand over the shares and take the USDG. If they never do, the writer reclaims the USDG after expiry.</p></div>
           <div><h4>No oracle, no liquidations</h4><p>No price feed decides anything. The holder chooses whether exercising is worth it, at whatever the stock trades. Every payout is already locked in the contract.</p></div>
         </div>
       </section>
@@ -201,8 +201,8 @@ function WriteTab({ symbol, isCall, spot, busy, run, deployed, paused, feeBps })
     <div className="opt-write">
       <div className="panel opt-form">
         <div className="field">
-          <span className="field-label">Strike (USDC per share){spot ? ` · pool ${fmtUsd(spot)}` : ''}</span>
-          <div className="field-amount"><input inputMode="decimal" placeholder="0.00" value={strike} onChange={(e) => setStrike(e.target.value.replace(/[^0-9.]/g, ''))} /><span>USDC</span></div>
+          <span className="field-label">Strike (USDG per share){spot ? ` · pool ${fmtUsd(spot)}` : ''}</span>
+          <div className="field-amount"><input inputMode="decimal" placeholder="0.00" value={strike} onChange={(e) => setStrike(e.target.value.replace(/[^0-9.]/g, ''))} /><span>USDG</span></div>
           {spot && (
             <div className="seg seg-sm opt-steps" role="group" aria-label="Strike presets">
               {STRIKE_STEPS.map((pct) => (
@@ -224,7 +224,7 @@ function WriteTab({ symbol, isCall, spot, busy, run, deployed, paused, feeBps })
           </label>
           <label className="field">
             <span className="field-label">Premium per share</span>
-            <div className="field-amount"><input inputMode="decimal" placeholder="0.00" value={premium} onChange={(e) => setPremium(e.target.value.replace(/[^0-9.]/g, ''))} /><span>USDC</span></div>
+            <div className="field-amount"><input inputMode="decimal" placeholder="0.00" value={premium} onChange={(e) => setPremium(e.target.value.replace(/[^0-9.]/g, ''))} /><span>USDG</span></div>
           </label>
         </div>
         <button className="btn btn-gold btn-block btn-lg" disabled={!deployed || paused || !valid || Boolean(busy)}
@@ -239,13 +239,13 @@ function WriteTab({ symbol, isCall, spot, busy, run, deployed, paused, feeBps })
       <div className="panel">
         <h3 className="opt-sub">What you are agreeing to</h3>
         <div className="quote">
-          <div><span>You lock now</span><strong className="tabular">{collateral ? `${fmtNum(Number(collateral.raw) / 10 ** collateral.token.decimals, 6)} ${collateral.token.symbol === USDC.symbol ? 'USDC' : stock.ticker}` : '--'}</strong></div>
+          <div><span>You lock now</span><strong className="tabular">{collateral ? `${fmtNum(Number(collateral.raw) / 10 ** collateral.token.decimals, 6)} ${collateral.token.symbol === USDG.symbol ? 'USDG' : stock.ticker}` : '--'}</strong></div>
           <div><span>You earn if fully sold</span><strong className="tabular txt-up">{valid ? fmtUsd(income) : '--'}</strong></div>
           <div><span>Protocol fee</span><span className="tabular">{feeBps != null ? `${feeBps / 100}% of premium` : '--'}</span></div>
           <div><span>If exercised you</span><span>{isCall ? `sell ${size || '…'} ${symbol} at ${s ? fmtUsd(s) : '…'}` : `buy ${size || '…'} ${symbol} at ${s ? fmtUsd(s) : '…'}`}</span></div>
           <div><span>If not exercised</span><span>Reclaim everything after expiry</span></div>
         </div>
-        <p className="note">Unsold size can be cancelled any time. Sold contracts stay live until expiry: {isCall ? 'your shares stay locked and you give up gains above the strike' : 'your USDC stays locked and you may have to buy below the market'}.</p>
+        <p className="note">Unsold size can be cancelled any time. Sold contracts stay live until expiry: {isCall ? 'your shares stay locked and you give up gains above the strike' : 'your USDG stays locked and you may have to buy below the market'}.</p>
       </div>
     </div>
   );
@@ -288,7 +288,7 @@ function MineTab({ book, mine, busy, run, connected, connect }) {
           return (
             <div key={o.id} className="opt-line">
               <span><strong>{o.symbol} {o.isCall ? 'call' : 'put'} {fmtUsd(o.strike)} · {fmtDate(o.expiry)}</strong>
-                <small className="dim">sold {fmtNum(o.sold, 4)} / {fmtNum(o.amount, 4)} · exercised {fmtNum(o.exercised, 4)} · locked {fmtNum(o.collateral, 6)} {o.isCall ? o.symbol : 'USDC'}{o.cancelled && !o.reclaimed ? ' · sales closed' : ''}{o.reclaimed ? ' · settled' : ''}</small></span>
+                <small className="dim">sold {fmtNum(o.sold, 4)} / {fmtNum(o.amount, 4)} · exercised {fmtNum(o.exercised, 4)} · locked {fmtNum(o.collateral, 6)} {o.isCall ? o.symbol : 'USDG'}{o.cancelled && !o.reclaimed ? ' · sales closed' : ''}{o.reclaimed ? ' · settled' : ''}</small></span>
               {expired && !o.reclaimed && (
                 <button className="btn btn-gold" disabled={Boolean(busy)} onClick={() => run(key, (wc, onStatus) => reclaimOffer({ offer: o, walletClient: wc, onStatus }), 'Collateral reclaimed.')}>{busy?.key === key ? busy.status : 'Reclaim collateral'}</button>
               )}

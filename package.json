@@ -1,5 +1,5 @@
 {
-  "name": "elychain",
+  "name": "chainink",
   "version": "0.1.0",
   "scripts": {
     "dev": "vite",
@@ -7,14 +7,12 @@
     "preview": "vite preview",
     "build:single": "vite build --mode single",
     "compile": "node contracts/compile.mjs",
-    "test:contracts": "forge test",
-    "test:fork": "node contracts/test/fork-e2e.mjs",
-    "test:swap": "node contracts/test/swap-sim.mjs",
-    "test:keeper-fork": "node contracts/test/keeper-fork-e2e.mjs",
+    "test:contracts": "forge test --no-match-path \"contracts/test/fork/*\"",
+    "test:fork": "forge test --match-path \"contracts/test/fork/*\" --fork-url https://rpc-gel.inkonchain.com --evm-version cancun -vv",
     "deploy:all": "node contracts/compile.mjs && node contracts/deploy-all.mjs",
-    "deploy:keeper": "node contracts/compile.mjs && node contracts/deploy-keeper.mjs",
     "verify:all": "node contracts/verify-all.mjs",
-    "keeper": "node scripts/keeper.mjs"
+    "keeper": "node scripts/keeper.mjs",
+    "wallets:new": "node scripts/new-wallets.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

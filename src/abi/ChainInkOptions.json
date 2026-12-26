@@ -590,7 +590,7 @@
             "type": "bool"
           }
         ],
-        "internalType": "struct ElyOptions.Offer",
+        "internalType": "struct ChainInkOptions.Offer",
         "name": "",
         "type": "tuple"
       }
@@ -681,7 +681,7 @@
             "type": "bool"
           }
         ],
-        "internalType": "struct ElyOptions.Offer[]",
+        "internalType": "struct ChainInkOptions.Offer[]",
         "name": "list",
         "type": "tuple[]"
       }

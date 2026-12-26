@@ -1,12 +1,12 @@
 /**
- * ElyCashOptions client: cash-settled weekly options, settled from the keeper's ElyOracle price.
- * Strikes and premiums are USDC per ONE whole share; sizes are shares.
+ * ChainInkCashOptions client: cash-settled weekly options, settled from the keeper's ChainInkOracle price.
+ * Strikes and premiums are USDG per ONE whole share; sizes are shares.
  */
 import { formatUnits, parseAbi, parseUnits } from 'viem';
-import cashAbi from '../abi/ElyCashOptions.json' with { type: 'json' };
-import oracleAbi from '../abi/ElyOracle.json' with { type: 'json' };
+import cashAbi from '../abi/ChainInkCashOptions.json' with { type: 'json' };
+import oracleAbi from '../abi/ChainInkOracle.json' with { type: 'json' };
 import { CONTRACTS } from '../config/contracts.js';
-import { EQUITIES, EQUITY_BY_ADDRESS, EQUITY_BY_SYMBOL, USDC } from '../config/elysium.js';
+import { EQUITIES, EQUITY_BY_ADDRESS, EQUITY_BY_SYMBOL, USDG } from '../config/ink.js';
 import { publicClient as defaultClient } from '../lib/chain.js';
 
 const ERC20 = parseAbi([
@@ -52,14 +52,14 @@ export async function loadCashBook({ account, limit = 100, client = defaultClien
       ? await client.multicall({ contracts: ids.map((id) => ({ address: at, abi: cashAbi, functionName: 'longOf', args: [id, account] })), allowFailure: false })
       : [];
     positions = offers.map((o, i) => ({ ...o, long: Number(formatUnits(longs[i], o.decimals)), longRaw: longs[i] })).filter((o) => o.longRaw > 0n);
-    const tokens = [USDC, ...EQUITIES];
+    const tokens = [USDG, ...EQUITIES];
     const amts = await client.multicall({ contracts: tokens.map((t) => ({ address: at, abi: cashAbi, functionName: 'credit', args: [t.address, account] })), allowFailure: false });
     credits = tokens.map((t, i) => ({ token: t, raw: amts[i], amount: Number(formatUnits(amts[i], t.decimals)) })).filter((c) => c.raw > 0n);
   }
   return { offers, positions, credits, feeBps: Number(feeBps), paused, oracle };
 }
 
-/** Keeper prices from ElyOracle: { SYMBOL: { price, updatedAt } }. */
+/** Keeper prices from ChainInkOracle: { SYMBOL: { price, updatedAt } }. */
 export async function loadOraclePrices({ client = defaultClient } = {}) {
   if (!CONTRACTS.oracle) return {};
   const res = await client.multicall({ contracts: EQUITIES.map((e) => ({ address: CONTRACTS.oracle, abi: oracleAbi, functionName: 'latest', args: [e.address] })), allowFailure: true });
@@ -97,7 +97,7 @@ export async function writeCash({ symbol, isCall, strike, premium, size, expiry,
   const eq = EQUITY_BY_SYMBOL[symbol];
   const amount = parseUnits(String(size), eq.decimals);
   const k = parseUnits(String(strike), 6);
-  const col = isCall ? { token: eq, raw: amount } : { token: USDC, raw: ceilDiv(amount * k, 10n ** BigInt(eq.decimals)) };
+  const col = isCall ? { token: eq, raw: amount } : { token: USDG, raw: ceilDiv(amount * k, 10n ** BigInt(eq.decimals)) };
   await ensure({ token: col.token, amount: col.raw, walletClient, client, spender: need(), onStatus });
   return send({ walletClient, client, functionName: 'write', args: [eq.address, isCall, k, BigInt(expiry), amount, parseUnits(String(premium), 6)], onStatus });
 }
@@ -105,7 +105,7 @@ export async function writeCash({ symbol, isCall, strike, premium, size, expiry,
 export async function buyCash({ offer, size, walletClient, client = defaultClient, onStatus }) {
   const amount = parseUnits(String(size), offer.decimals);
   const due = await client.readContract({ address: need(), abi: cashAbi, functionName: 'quotePremium', args: [BigInt(offer.id), amount] });
-  if (due > 0n) await ensure({ token: USDC, amount: due, walletClient, client, spender: need(), onStatus });
+  if (due > 0n) await ensure({ token: USDG, amount: due, walletClient, client, spender: need(), onStatus });
   return send({ walletClient, client, functionName: 'buy', args: [BigInt(offer.id), amount, due], onStatus });
 }
 

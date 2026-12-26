@@ -1,13 +1,13 @@
 /**
- * Covered-call vaults (ElyCallVault, one per EQX stock) and the $CHAIN buyback contract.
+ * Covered-call vaults (ChainInkCallVault, one per listed stock) and the $CHAIN buyback contract.
  * Every number comes from the contracts; nothing is estimated except the "last round yield" ratio.
  */
 import { formatUnits, parseAbi, parseUnits } from 'viem';
-import vaultAbi from '../abi/ElyCallVault.json' with { type: 'json' };
-import cashAbi from '../abi/ElyCashOptions.json' with { type: 'json' };
+import vaultAbi from '../abi/ChainInkCallVault.json' with { type: 'json' };
+import cashAbi from '../abi/ChainInkCashOptions.json' with { type: 'json' };
 import buybackAbi from '../abi/ChainBuyback.json' with { type: 'json' };
 import { CONTRACTS, VAULTS } from '../config/contracts.js';
-import { EQUITY_BY_SYMBOL, USDC } from '../config/elysium.js';
+import { EQUITY_BY_SYMBOL, USDG } from '../config/ink.js';
 import { publicClient as defaultClient } from '../lib/chain.js';
 
 const ERC20 = parseAbi([
@@ -119,7 +119,7 @@ export async function loadBuyback({ client = defaultClient } = {}) {
     client.readContract({ address: at, abi: buybackAbi, functionName: 'totalSpent' }),
     client.readContract({ address: at, abi: buybackAbi, functionName: 'totalBurned' }),
     client.readContract({ address: at, abi: buybackAbi, functionName: 'buyCount' }),
-    client.readContract({ address: USDC.address, abi: ERC20, functionName: 'balanceOf', args: [at] }),
+    client.readContract({ address: USDG.address, abi: ERC20, functionName: 'balanceOf', args: [at] }),
   ]);
   return {
     address: at,

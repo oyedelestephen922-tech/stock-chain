@@ -2,13 +2,13 @@
 pragma solidity 0.8.24;
 
 /**
- * @title ElyOracle
- * @notice Keeper-published stock prices for Elysium, checked against the live Uniswap v4 pool.
+ * @title ChainInkOracle
+ * @notice Keeper-published stock prices for Ink, checked against the live Uniswap v3 pool.
  *
- * Elysium has no Chainlink-style stock feeds. A keeper (an off-chain bot) publishes the exchange
- * price of each stock, quoted in USDC per ONE whole share (6 decimals). Every price must sit within
- * `maxDeviationBps` of the mid price of that stock's EQX/USDC Uniswap v4 pool at the moment it is
- * written, so a stolen keeper key cannot publish an arbitrary price.
+ * Ink has no public push feeds for stocks. A keeper (an off-chain bot) publishes the price of each
+ * wrapped xStock token, quoted in the stablecoin (USDG, 6 decimals) per ONE whole token. Every price
+ * must sit within `maxDeviationBps` of the mid price of that token's stablecoin Uniswap v3 pool at
+ * the moment it is written, so a stolen keeper key cannot publish an arbitrary price.
  *
  * Two kinds of price:
  *  - latest:     refreshed through the week; used to bound vault strikes and shown in the app.
@@ -17,29 +17,28 @@ pragma solidity 0.8.24;
  *                time, consumers treat that expiry as void.
  */
 
-interface IStateView {
-    function getSlot0(bytes32 poolId) external view returns (uint160 sqrtPriceX96, int24 tick, uint24 protocolFee, uint24 lpFee);
+interface IUniswapV3Pool {
+    function slot0() external view returns (uint160 sqrtPriceX96, int24 tick, uint16 observationIndex, uint16 observationCardinality, uint16 observationCardinalityNext, uint8 feeProtocol, bool unlocked);
+    function token0() external view returns (address);
+    function token1() external view returns (address);
+    function factory() external view returns (address);
+}
+
+interface IUniswapV3Factory {
+    function getPool(address tokenA, address tokenB, uint24 fee) external view returns (address);
 }
 
 interface IERC20Decimals {
     function decimals() external view returns (uint8);
 }
 
-contract ElyOracle {
-    struct PoolKey {
-        address currency0;
-        address currency1;
-        uint24 fee;
-        int24 tickSpacing;
-        address hooks;
-    }
-
+contract ChainInkOracle {
     struct Feed {
         bool listed;
         bool stockIsCurrency0;
         uint8 decimals;
-        bytes32 poolId;
-        uint128 price;      // USDC units per whole share
+        address pool;       // Uniswap v3 token/stable pool
+        uint128 price;      // stable units per whole token
         uint64 updatedAt;
     }
 
@@ -48,8 +47,8 @@ contract ElyOracle {
     uint256 public constant SETTLE_WINDOW = 72 hours;
     uint16 public constant MAX_DEVIATION_CAP = 2_000; // 20%
 
-    address public immutable stateView;
-    address public immutable usdc;
+    address public immutable factory;   // Uniswap v3 factory on Ink
+    address public immutable usdc;      // the stablecoin prices are quoted in (USDG on Ink)
 
     address public owner;
     address public pendingOwner;
@@ -58,10 +57,10 @@ contract ElyOracle {
 
     mapping(address => Feed) public feeds;
     address[] public tokens;
-    /// token => expiry => settlement price (USDC units per whole share); 0 = not recorded
+    /// token => expiry => settlement price (stable units per whole token); 0 = not recorded
     mapping(address => mapping(uint256 => uint256)) public settlementPrice;
 
-    event Listed(address indexed token, bytes32 poolId, bool stockIsCurrency0, uint8 decimals);
+    event Listed(address indexed token, address pool, bool stockIsCurrency0, uint8 decimals);
     event PriceUpdated(address indexed token, uint256 price, uint256 poolPrice);
     event SettlementRecorded(address indexed token, uint256 indexed expiry, uint256 price, uint256 poolPrice);
     event KeeperUpdated(address keeper);
@@ -88,10 +87,10 @@ contract ElyOracle {
         _;
     }
 
-    constructor(address stateView_, address usdc_, address owner_, address keeper_, uint16 maxDeviationBps_) {
-        if (stateView_ == address(0) || usdc_ == address(0) || owner_ == address(0) || keeper_ == address(0)) revert BadParam();
+    constructor(address factory_, address usdc_, address owner_, address keeper_, uint16 maxDeviationBps_) {
+        if (factory_ == address(0) || usdc_ == address(0) || owner_ == address(0) || keeper_ == address(0)) revert BadParam();
         if (maxDeviationBps_ == 0 || maxDeviationBps_ > MAX_DEVIATION_CAP) revert BadParam();
-        stateView = stateView_;
+        factory = factory_;
         usdc = usdc_;
         owner = owner_;
         keeper = keeper_;
@@ -149,10 +148,10 @@ contract ElyOracle {
         return (f.price, f.updatedAt);
     }
 
-    /// @notice Mid price of the token's EQX/USDC v4 pool, in USDC units per whole share.
+    /// @notice Mid price of the token's stable Uniswap v3 pool, in stable units per whole token.
     function poolPrice(address token) public view returns (uint256) {
         Feed storage f = _feed(token);
-        (uint160 sqrtP,,,) = IStateView(stateView).getSlot0(f.poolId);
+        (uint160 sqrtP,,,,,,) = IUniswapV3Pool(f.pool).slot0();
         if (sqrtP == 0 || sqrtP >= 2 ** 128) revert BadParam();
         uint256 ratioX96 = (uint256(sqrtP) * uint256(sqrtP)) >> 96; // currency1 per currency0, Q96
         if (f.stockIsCurrency0) return (ratioX96 * (10 ** f.decimals)) >> 96;
@@ -165,21 +164,23 @@ contract ElyOracle {
 
     // ─── Admin ────────────────────────────────────────────────────────────────
 
-    function list(address token, PoolKey calldata key) external onlyOwner {
+    /// @notice List `token` against its token/stable Uniswap v3 pool with fee tier `fee`. The pool is
+    ///         looked up in the factory, so only a genuine Uniswap v3 pool can be used.
+    function list(address token, uint24 fee) external onlyOwner {
         if (token == address(0) || token == usdc) revert BadParam();
-        bool c0 = key.currency0 == token && key.currency1 == usdc;
-        bool c1 = key.currency1 == token && key.currency0 == usdc;
-        if (!c0 && !c1) revert BadParam();
+        address pool = IUniswapV3Factory(factory).getPool(token, usdc, fee);
+        if (pool == address(0)) revert BadParam();
+        bool c0 = IUniswapV3Pool(pool).token0() == token;
         uint8 dec = IERC20Decimals(token).decimals();
         if (dec > 18) revert BadParam();
         Feed storage f = feeds[token];
-        if (!f.listed && f.poolId == bytes32(0)) tokens.push(token);
+        if (!f.listed && f.pool == address(0)) tokens.push(token);
         f.listed = true;
         f.stockIsCurrency0 = c0;
         f.decimals = dec;
-        f.poolId = keccak256(abi.encode(key));
+        f.pool = pool;
         poolPrice(token); // must be readable
-        emit Listed(token, f.poolId, c0, dec);
+        emit Listed(token, pool, c0, dec);
     }
 
     function setKeeper(address keeper_) external onlyOwner {

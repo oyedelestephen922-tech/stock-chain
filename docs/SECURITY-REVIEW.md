@@ -9,12 +9,12 @@ This is an internal engineering review, **not an audit**.
 | Product | Contracts | Notes |
 |---|---|---|
 | Spot | Uniswap v4 **UniversalRouter**, **Permit2**, **V4Quoter**, **StateView** (official deployments, `Uniswap/contracts/deployments/99901.md`) | No ElyChain contract in the path. Exact ERC-20 approval to Permit2, 30-minute permit for this trade only, swap simulated before signing. |
-| Options | `contracts/ElyOptions.sol` (new) | Covered calls and cash-secured puts, physically settled, no oracle. |
+| Options | `contracts/ChainInkOptions.sol` (new) | Covered calls and cash-secured puts, physically settled, no oracle. |
 | Vaults, Borrow | none | Not offered: they need stock price feeds Elysium does not have. |
 
 The Robinhood Chain contracts below (R-, W-, C-, D- findings) are kept in `contracts/legacy-robinhood/` and are **not deployed on Elysium**.
 
-### ElyOptions design properties
+### ChainInkOptions design properties
 - **No oracle.** The holder chooses whether to exercise; payouts come from collateral already locked. This removes D-2 entirely.
 - **Full collateral, exact accounting.** Calls lock shares; puts lock `ceil(size × strike)` USDC. Put exercises pay `floor`, so rounding can never under-collateralise (fuzz-tested).
 - **Writers always get collateral back** (fixes D-1): `cancel` returns the unsold part any time; `reclaim` returns everything left after expiry.
@@ -28,13 +28,13 @@ The Robinhood Chain contracts below (R-, W-, C-, D- findings) are kept in `contr
 
 | Contract | Role | Keeper can | Keeper cannot |
 |---|---|---|---|
-| `ElyOracle` | Keeper-published prices + one settlement price per stock per Friday | Publish prices within `maxDeviationBps` (default 10%, cap 20%) of the live Uniswap v4 pool mid | Publish outside the band; overwrite a settlement price; settle outside the 72 h window |
-| `ElyCashOptions` | Cash-settled weekly calls/puts, fully collateralised | Nothing directly | n/a: if no settlement price arrives within 72 h the expiry is void and everyone is refunded |
-| `ElyCallVault` ×8 | Epoch-based covered-call vault per stock | Choose strike/premium | Strike below oracle × (1 + minOtm, floor 2%), premium below minimum, stale price; move deposits |
+| `ChainInkOracle` | Keeper-published prices + one settlement price per stock per Friday | Publish prices within `maxDeviationBps` (default 10%, cap 20%) of the live Uniswap v4 pool mid | Publish outside the band; overwrite a settlement price; settle outside the 72 h window |
+| `ChainInkCashOptions` | Cash-settled weekly calls/puts, fully collateralised | Nothing directly | n/a: if no settlement price arrives within 72 h the expiry is void and everyone is refunded |
+| `ChainInkCallVault` ×8 | Epoch-based covered-call vault per stock | Choose strike/premium | Strike below oracle × (1 + minOtm, floor 2%), premium below minimum, stale price; move deposits |
 | `ChainBuyback` | USDC fees → buy $CHAIN on Uniswap v4 → burn | Trigger buys up to `maxPerBuy` | Accept a minimum worse than `maxSlippageBps` below the contract's own on-chain quote; withdraw USDC |
 
 Trust assumptions and residual risks
-- **Settlement within the band.** Cash-settled payouts follow the keeper's price; a stolen keeper key can skew one week's settlement by up to the band. Mitigation: keeper key separate from owner, band configurable down, owner can replace the keeper. Physical ElyOptions remain oracle-free.
+- **Settlement within the band.** Cash-settled payouts follow the keeper's price; a stolen keeper key can skew one week's settlement by up to the band. Mitigation: keeper key separate from owner, band configurable down, owner can replace the keeper. Physical ChainInkOptions remain oracle-free.
 - **Pool manipulation.** An attacker moving a thin pool can at most make honest keeper pushes fail (liveness), or widen the band in their direction for one block. Paired with a compromised keeper this is the worst case above.
 - **Vault fairness.** Deposits/withdrawals are processed between rounds at a post-settlement share price; USDC premium is distributed by a per-share index; escrowed and unclaimed shares are credited by epoch snapshots. Fuzz-tested for full payout with at most 2 units of dust.
 - **Liveness.** `closeRound`, `processRound`, `claim`, `settleWriter` and `collect` are permissionless; users never depend on the keeper to exit.
@@ -49,7 +49,7 @@ Testing: 22 Foundry unit and fuzz tests (oracle band and windows, call/put ITM/O
 
 ### Residual risks
 - **No external audit yet.** Recommended before large size.
-- **EQX issuer powers.** EQX can freeze addresses, and its Safe can pause or upgrade the tokens with no timelock. A pause or upgrade could trap collateral inside ElyOptions until EQX lifts it.
+- **EQX issuer powers.** EQX can freeze addresses, and its Safe can pause or upgrade the tokens with no timelock. A pause or upgrade could trap collateral inside ChainInkOptions until EQX lifts it.
 - **Thin liquidity.** EQX supply on Elysium is small (tens of TSLA/NVDA shares, about one share of the others) and the pools charge a dynamic fee through EQX's hook.
 - **Options griefing.** Anyone can write offers on listed stocks; the UI reads the newest 100. Spam costs the spammer real collateral, but a paginated or indexed book would be needed at scale.
 - **Owner key.** Deploy with `OWNER_ADDRESS` set to a multisig.

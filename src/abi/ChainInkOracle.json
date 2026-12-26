@@ -3,7 +3,7 @@
     "inputs": [
       {
         "internalType": "address",
-        "name": "stateView_",
+        "name": "factory_",
         "type": "address"
       },
       {
@@ -122,9 +122,9 @@
       },
       {
         "indexed": false,
-        "internalType": "bytes32",
-        "name": "poolId",
-        "type": "bytes32"
+        "internalType": "address",
+        "name": "pool",
+        "type": "address"
       },
       {
         "indexed": false,
@@ -296,6 +296,19 @@
     "type": "function"
   },
   {
+    "inputs": [],
+    "name": "factory",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
     "inputs": [
       {
         "internalType": "address",
@@ -321,9 +334,9 @@
         "type": "uint8"
       },
       {
-        "internalType": "bytes32",
-        "name": "poolId",
-        "type": "bytes32"
+        "internalType": "address",
+        "name": "pool",
+        "type": "address"
       },
       {
         "internalType": "uint128",
@@ -422,36 +435,9 @@
         "type": "address"
       },
       {
-        "components": [
-          {
-            "internalType": "address",
-            "name": "currency0",
-            "type": "address"
-          },
-          {
-            "internalType": "address",
-            "name": "currency1",
-            "type": "address"
-          },
-          {
-            "internalType": "uint24",
-            "name": "fee",
-            "type": "uint24"
-          },
-          {
-            "internalType": "int24",
-            "name": "tickSpacing",
-            "type": "int24"
-          },
-          {
-            "internalType": "address",
-            "name": "hooks",
-            "type": "address"
-          }
-        ],
-        "internalType": "struct ElyOracle.PoolKey",
-        "name": "key",
-        "type": "tuple"
+        "internalType": "uint24",
+        "name": "fee",
+        "type": "uint24"
       }
     ],
     "name": "list",
@@ -622,19 +608,6 @@
         "internalType": "uint256",
         "name": "",
         "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "stateView",
-    "outputs": [
-      {
-        "internalType": "address",
-        "name": "",
-        "type": "address"
       }
     ],
     "stateMutability": "view",

@@ -6,11 +6,8 @@
 import { alpaca, alpacaConfigured } from './providers/alpaca.js';
 import { yahoo } from './providers/yahoo.js';
 
-// The stocks with an EQX token on Elysium (see src/config/elysium.js).
-export const SYMBOLS = [
-  ['TSLA', 'Tesla'], ['NVDA', 'NVIDIA'], ['AAPL', 'Apple'], ['MSFT', 'Microsoft'],
-  ['AMZN', 'Amazon'], ['META', 'Meta Platforms'], ['GOOGL', 'Alphabet'], ['SPY', 'S&P 500 ETF'],
-];
+// The stocks ChainInk lists on Ink as wrapped xStocks (see src/config/ink.js).
+export const SYMBOLS = [['SPY', 'S&P 500 ETF'], ['TSLA', 'Tesla'], ['PLTR', 'Palantir']];
 
 // Alpaca first when keys are set; if Alpaca fails (bad or revoked keys, outage, rate limit) fall back
 // to Yahoo so prices never go dark. The failure is logged server-side and reported as `warning`.
