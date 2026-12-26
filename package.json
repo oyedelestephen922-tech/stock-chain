@@ -12,7 +12,8 @@
     "deploy:all": "node contracts/compile.mjs && node contracts/deploy-all.mjs",
     "verify:all": "node contracts/verify-all.mjs",
     "keeper": "node scripts/keeper.mjs",
-    "wallets:new": "node scripts/new-wallets.mjs"
+    "wallets:new": "node scripts/new-wallets.mjs",
+    "test:e2e": "node contracts/test/ink-e2e.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",
