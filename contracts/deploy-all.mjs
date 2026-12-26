@@ -177,6 +177,7 @@ export const CONTRACTS = {
   cashOptions: '${c.cashOptions || ''}',
   oracle: '${c.oracle || ''}',
   buyback: '${c.buyback || ''}',
+  airdrop: '${c.airdrop || ''}',
 };
 
 // One covered-call vault per listed stock.
@@ -192,6 +193,7 @@ export const CONTRACT_LIST = [
   { key: 'cashOptions', label: 'ChainInkCashOptions (cash-settled)', address: CONTRACTS.cashOptions },
   { key: 'oracle', label: 'ChainInkOracle', address: CONTRACTS.oracle },
   { key: 'buyback', label: 'ChainBuyback ($CHAIN burn)', address: CONTRACTS.buyback },
+  { key: 'airdrop', label: 'ChainInkAirdrop ($CHAININK claims)', address: CONTRACTS.airdrop },
   ...Object.entries(VAULTS).map(([s, a]) => ({ key: \`vault-\${s}\`, label: \`Covered-call vault \${s}\`, address: a })),
 ].filter((c) => c.address);
 
