@@ -34,7 +34,7 @@ const getJson = async (url, init) => {
 };
 
 const targets = Object.entries(record.constructorArgs).map(([address, c]) => ({
-  name: c.name, label: c.label || c.name, file: `${c.name}.sol`, address, eol: c.eol || 'lf', args: c.args || '',
+  name: c.name, label: c.label || c.name, file: `${c.name}.sol`, address, eol: c.eol || 'lf', args: c.args || '', sources: c.sources,
 }));
 
 async function sourcifyStatus(address) {
@@ -47,7 +47,7 @@ async function viaSourcify(t) {
   const done = await sourcifyStatus(t.address);
   if (done) return `already verified (${done})`;
   const body = {
-    stdJsonInput: solcInput({ eol: t.eol }),
+    stdJsonInput: solcInput({ eol: t.eol, sources: t.sources }),
     compilerVersion: COMPILER_LONG,
     contractIdentifier: `${t.file}:${t.name}`,
     creationTransactionHash: record.constructorArgs[t.address]?.txHash,
@@ -72,7 +72,7 @@ async function viaBlockscout(t) {
   const API = NET.explorerApiUrl;
   const form = new URLSearchParams({
     module: 'contract', action: 'verifysourcecode', codeformat: 'solidity-standard-json-input',
-    sourceCode: JSON.stringify(solcInput({ eol: t.eol })), contractaddress: t.address,
+    sourceCode: JSON.stringify(solcInput({ eol: t.eol, sources: t.sources })), contractaddress: t.address,
     contractname: `${t.file}:${t.name}`, compilerversion: `v${COMPILER_LONG}`, constructorArguements: t.args,
   });
   const { status, json } = await getJson(API, { method: 'POST', body: form });
@@ -98,7 +98,7 @@ async function main() {
     } else {
       failed++;
       console.warn(`❌ ${t.label} ${t.address}: ${errors.join(' | ')}`);
-      fs.writeFileSync('contracts/verify-input.json', JSON.stringify(solcInput({ eol: t.eol })));
+      fs.writeFileSync('contracts/verify-input.json', JSON.stringify(solcInput({ eol: t.eol, sources: t.sources })));
       console.warn(`   By hand: https://sourcify.dev/#/verifier  (chain Ink 57073, address above, upload contracts/verify-input.json,`);
       console.warn(`   compiler ${COMPILER_LONG}, contract ${t.file}:${t.name})`);
     }

@@ -9,6 +9,7 @@ const LINKS = [
   { label: 'Trade', to: '#/trade', page: 'trade' },
   { label: 'Options', to: '#/options', page: 'options' },
   { label: 'Vaults', to: '#/vaults', page: 'vaults' },
+  { label: 'Airdrop', to: '#/airdrop', page: 'airdrop' },
   { label: 'How it works', to: '#/#how-it-works', page: null },
   { label: 'Docs', to: '#/docs', page: 'docs' },
 ];
