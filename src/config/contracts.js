@@ -5,7 +5,7 @@ export const CONTRACTS = {
   cashOptions: '0xF7E0f13C8120815552502565702CDc4B664f06B2',
   oracle: '0xF2C5C1EE0568B3427d1514FEeE3fCf1A496dc3EE',
   buyback: '0x13149c1714e2A7aD3f081787e768f46D50adB731',
-  airdrop: '',
+  airdrop: '0xC22A6E6a0C781e34719C4b3c8FF12F354b76EdC2',
 };
 
 // One covered-call vault per listed stock.
