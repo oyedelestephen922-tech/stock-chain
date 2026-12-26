@@ -59,6 +59,7 @@ export const EQUITIES = [
 export const EQUITY_BY_SYMBOL = Object.fromEntries(EQUITIES.map((e) => [e.symbol, e]));
 export const EQUITY_BY_ADDRESS = Object.fromEntries(EQUITIES.map((e) => [e.address.toLowerCase(), e]));
 
-// The project token on Ink. Not launched yet: while `address` is empty the site shows a "coming soon"
+// The project token on Ink, launched 2026-12-26 on hookit.fun (checked on-chain: CHAININK, 18 decimals,
+// 1,000,000,000 supply, Uniswap v4 pool against ETH). While `address` is empty the site shows a "coming soon"
 // notice linking to the launchpad. At launch set `address` (and call setChainV3/V4 on ChainBuyback).
-export const CHAIN_TOKEN = { symbol: 'CHAININK', address: '', launchpad: 'https://www.hookit.fun', launchpadName: 'hookit.fun' };
+export const CHAIN_TOKEN = { symbol: 'CHAININK', address: '0x164639422b0Ad96418a84BCFB554A42AE7F33698', launchpad: 'https://www.hookit.fun', launchpadName: 'hookit.fun' };
