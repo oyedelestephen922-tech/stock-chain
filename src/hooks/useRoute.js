@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 /**
- * Tiny hash router: #/markets, #/trade/NVDA, #/docs/fees, #/#how-it-works.
+ * Tiny hash router: #/markets, #/trade/SPY, #/docs/fees, #/#how-it-works.
  * Hash routes work on any static host (Vercel, Netlify, IPFS) with no rewrites.
  */
 const parse = () => {

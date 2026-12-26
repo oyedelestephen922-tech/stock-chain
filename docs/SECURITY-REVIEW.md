@@ -45,7 +45,17 @@ was checked against the docs and against the live pools, and the keeper rejects 
 ### Testing done (Ink)
 - Foundry unit + fuzz: 24 tests (2,000-run fuzzing), including the v3 oracle in both token orders, v3 multi-hop
   and v4 multi-hop buybacks with route validation, and vault solvency with 18-decimal tokens (full payout, ≤ 2 units dust).
-- Fork of live Ink: see the results section added after the fork run.
+- Fork of live Ink (`npm run test:fork`, 7 tests, all pass): oracle reads the three real pools (wSPYx ≈ 745,
+  wTSLAx ≈ 392, wPLTRx ≈ 206 USDG) and agrees with a QuoterV2 probe within 0.5%; band accepted/rejected; spot round
+  trip through SwapRouter02; physical covered call; a full cash-option + vault week with fees collected by the
+  buyback; buyback v3 through the real SwapRouter02/QuoterV2; buyback v4 two-hop USDG → ETH → CHAIN through the
+  real PoolManager, V4Quoter, Universal Router and Permit2 (confirms Ink's Universal Router accepts the
+  `maxHopSlippage` ExactInputParams layout).
+- End-to-end rehearsal on an anvil fork (`npm run test:e2e`): the real `deploy-all.mjs` (7 contracts, re-run
+  redeploys nothing), the site's own `trade.js` buying and selling all three stocks (impact ≤ 0.2% at 200 USDG), and
+  the real keeper publishing prices 0.23–0.71% from the pools, recording a settlement, processing a vault deposit and
+  starting a covered-call round.
+- Sourcify accepts the verification request format used by `verify:all` (checked against a live job).
 
 ### Residual risks (Ink)
 - **No external audit yet.**

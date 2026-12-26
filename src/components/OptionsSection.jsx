@@ -21,7 +21,7 @@ export function OptionsSection() {
   const pools = useOnchainPrices();
   const markets = useMarkets();
   const [tab, setTab] = useState('buy');
-  const [symbol, setSymbol] = useState('NVDA');
+  const [symbol, setSymbol] = useState('SPY');
   const [isCall, setIsCall] = useState(true);
   const [book, setBook] = useState({ offers: [], positions: [], credits: [], feeBps: null, paused: null });
   const [bookErr, setBookErr] = useState(null);

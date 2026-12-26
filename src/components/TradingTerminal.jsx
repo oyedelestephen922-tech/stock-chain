@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { EQUITIES } from '../config/ink';
+import { EQUITIES, EQUITY_BY_SYMBOL } from '../config/ink';
 import { useHistory, useMarkets, useOnchainPrices } from '../hooks/useData';
 import { fmtPct, fmtUsd } from '../utils/format';
 import { DemoBadge } from './DemoBadge';
@@ -15,7 +15,7 @@ export function TradingTerminal({ symbol: initial }) {
   const px = (m) => m?.price ?? pools.data?.[m?.symbol]?.price;
   // Trading is on-chain, so it keeps working when the exchange-price API is down.
   const markets = data?.markets?.length ? data.markets : EQUITIES.map((e) => ({ symbol: e.symbol, name: e.name, price: null, change24h: null }));
-  const [symbol, setSymbolState] = useState(initial || 'NVDA');
+  const [symbol, setSymbolState] = useState(EQUITY_BY_SYMBOL[initial] ? initial : 'SPY');
   const [range, setRange] = useState('1D');
   const [mode, setMode] = useState('line');
   const history = useHistory(symbol, range);

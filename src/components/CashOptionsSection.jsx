@@ -16,7 +16,7 @@ const roundStrike = (p) => (p >= 200 ? Math.round(p / 5) * 5 : p >= 50 ? Math.ro
 export function CashOptionsSection() {
   const wallet = useWallet();
   const [tab, setTab] = useState('buy');
-  const [symbol, setSymbol] = useState('NVDA');
+  const [symbol, setSymbol] = useState('SPY');
   const [isCall, setIsCall] = useState(true);
   const [book, setBook] = useState({ offers: [], positions: [], credits: [], feeBps: null, paused: null, oracle: {} });
   const [err, setErr] = useState(null);
