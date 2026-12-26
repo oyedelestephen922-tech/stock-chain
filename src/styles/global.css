@@ -632,3 +632,7 @@ main:focus { outline: none; }
 .chain-ca-bar { padding: 8px 16px; border-bottom: 1px solid rgba(217,169,62,.25); background: rgba(217,169,62,.06); }
 .chain-ca-panel { justify-content: flex-start; margin-top: 16px; padding: 14px 16px; border: 1px solid rgba(217,169,62,.35); border-radius: 12px; background: rgba(217,169,62,.05); }
 .chain-ca-footer { justify-content: flex-start; margin-top: 18px; }
+
+.chain-ca-soon { color: var(--text); }
+.chain-ca-note { color: var(--text-dim, #A49C8A); font-size: 12px; }
+@media (max-width: 640px) { .chain-ca-note { flex-basis: 100%; text-align: center; } }

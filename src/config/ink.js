@@ -59,5 +59,6 @@ export const EQUITIES = [
 export const EQUITY_BY_SYMBOL = Object.fromEntries(EQUITIES.map((e) => [e.symbol, e]));
 export const EQUITY_BY_ADDRESS = Object.fromEntries(EQUITIES.map((e) => [e.address.toLowerCase(), e]));
 
-// $CHAIN on Ink: not launched yet. Set the address here when it is (and setChainV3/V4 on ChainBuyback).
-export const CHAIN_TOKEN = { symbol: 'CHAIN', address: '', launchpad: '' };
+// The project token on Ink. Not launched yet: while `address` is empty the site shows a "coming soon"
+// notice linking to the launchpad. At launch set `address` (and call setChainV3/V4 on ChainBuyback).
+export const CHAIN_TOKEN = { symbol: 'CHAININK', address: '', launchpad: 'https://www.hookit.fun', launchpadName: 'hookit.fun' };
