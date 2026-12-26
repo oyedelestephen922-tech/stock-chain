@@ -11,7 +11,7 @@ import {ChainInkOptions} from "../../ChainInkOptions.sol";
 import {ChainInkOracle} from "../../ChainInkOracle.sol";
 import {ChainInkCashOptions} from "../../ChainInkCashOptions.sol";
 import {ChainInkCallVault} from "../../ChainInkCallVault.sol";
-import {ChainBuyback} from "../../ChainBuyback.sol";
+import {ChainBuyback, IV4Quoter} from "../../ChainBuyback.sol";
 
 interface IERC20F {
     function balanceOf(address) external view returns (uint256);
@@ -34,6 +34,52 @@ interface IERC4626F {
     function convertToAssets(uint256) external view returns (uint256);
 }
 
+
+struct PoolKey { address currency0; address currency1; uint24 fee; int24 tickSpacing; address hooks; }
+
+interface IPoolManager {
+    struct ModifyLiquidityParams { int24 tickLower; int24 tickUpper; int256 liquidityDelta; bytes32 salt; }
+    function initialize(PoolKey memory key, uint160 sqrtPriceX96) external returns (int24);
+    function unlock(bytes calldata data) external returns (bytes memory);
+    function modifyLiquidity(PoolKey memory key, ModifyLiquidityParams memory params, bytes calldata hookData) external returns (int256, int256);
+    function sync(address currency) external;
+    function settle() external payable returns (uint256);
+}
+
+contract FakeChain {
+    string public symbol = "CHAIN"; uint8 public decimals = 18; uint256 public totalSupply;
+    mapping(address => uint256) public balanceOf; mapping(address => mapping(address => uint256)) public allowance;
+    function mint(address to, uint256 a) external { balanceOf[to] += a; totalSupply += a; }
+    function approve(address s, uint256 a) external returns (bool) { allowance[msg.sender][s] = a; return true; }
+    function transfer(address to, uint256 a) external returns (bool) { balanceOf[msg.sender] -= a; balanceOf[to] += a; return true; }
+    function transferFrom(address f, address to, uint256 a) external returns (bool) { allowance[f][msg.sender] -= a; balanceOf[f] -= a; balanceOf[to] += a; return true; }
+    function burn(uint256 a) external { balanceOf[msg.sender] -= a; totalSupply -= a; }
+}
+
+/// Adds full-range liquidity to a v4 pool, paying native ETH or ERC-20 (test helper only).
+contract LiquidityHelper {
+    IPoolManager immutable pm;
+    constructor(IPoolManager pm_) { pm = pm_; }
+    receive() external payable {}
+    function add(PoolKey memory key, int256 liquidity) external { pm.unlock(abi.encode(key, liquidity)); }
+    function unlockCallback(bytes calldata data) external returns (bytes memory) {
+        require(msg.sender == address(pm));
+        (PoolKey memory key, int256 liquidity) = abi.decode(data, (PoolKey, int256));
+        (int256 delta,) = pm.modifyLiquidity(key, IPoolManager.ModifyLiquidityParams(-887220, 887220, liquidity, bytes32(0)), "");
+        _pay(key.currency0, int128(delta >> 128));
+        _pay(key.currency1, int128(delta));
+        return "";
+    }
+    function _pay(address c, int128 d) internal {
+        if (d >= 0) return;
+        uint256 amt = uint256(uint128(-d));
+        if (c == address(0)) { pm.settle{value: amt}(); return; }
+        pm.sync(c);
+        IERC20F(c).transfer(address(pm), amt);
+        pm.settle();
+    }
+}
+
 contract InkForkTest is Test {
     address constant USDG = 0xe343167631d89B6Ffc58B88d6b7fB0228795491D;
     address constant FACTORY = 0x640887A9ba3A9C53Ed27D0F7e8246A4F933f3424;
@@ -42,6 +88,7 @@ contract InkForkTest is Test {
     address constant UR = 0x661E93cca42AfacB172121EF892830cA3b70F08d;
     address constant V4_QUOTER = 0x8928074CA1b241D8Ec02815881c1Af11E8bC5219;
     address constant PERMIT2 = 0x000000000022D473030F116dDEE9F6B43aC78BA3;
+    address constant POOL_MANAGER = 0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32;
 
     address constant WSPYX = 0xE7E553Cd128F0011777323A0b44a7b96EA1CB540;
     address constant WTSLAX = 0xc3FdBe3A68EE5dE461D30415a8165cf9Aefe1171;
@@ -203,5 +250,41 @@ contract InkForkTest is Test {
         assertEq(IERC20F(WPLTRX).balanceOf(address(bb)), 0, "nothing bought is kept");
         assertEq(bb.totalSpent(), 100e6);
         assertEq(IERC20F(USDG).balanceOf(address(bb)), 200e6);
+    }
+
+    function _sqrt(uint256 x) internal pure returns (uint256 z) { z = x; uint256 y = (x + 1) / 2; while (y < z) { z = y; y = (x / y + y) / 2; } }
+
+    /// $CHAIN-style launch: CHAIN only trades against ETH on Uniswap v4. The buyback routes
+    /// USDG -> ETH -> CHAIN through Ink's real PoolManager, V4Quoter, Universal Router and Permit2.
+    function testBuybackV4TwoHopThroughEth() public {
+        FakeChain chain = new FakeChain();
+        PoolKey memory ethUsdg = PoolKey(address(0), USDG, 3000, 60, address(0));            // ETH is currency0
+        PoolKey memory ethChain = PoolKey(address(0), address(chain), 3000, 60, address(0));
+        IPoolManager(POOL_MANAGER).initialize(ethUsdg, uint160(_sqrt((uint256(3000e6) << 192) / 1e18)));   // 1 ETH = 3,000 USDG
+        IPoolManager(POOL_MANAGER).initialize(ethChain, uint160(_sqrt(uint256(300_000) << 192)));        // 1 ETH = 300,000 CHAIN
+        LiquidityHelper lh = new LiquidityHelper(IPoolManager(POOL_MANAGER));
+        vm.deal(address(lh), 100 ether);
+        deal(USDG, address(lh), 200_000e6);
+        chain.mint(address(lh), 20_000_000e18);
+        lh.add(ethUsdg, 1.6e15);
+        lh.add(ethChain, 1.6e22);
+
+        deal(USDG, address(bb), 300e6);
+        IV4Quoter.PathKey[] memory path = new IV4Quoter.PathKey[](2);
+        path[0] = IV4Quoter.PathKey(address(0), 3000, 60, address(0), "");
+        path[1] = IV4Quoter.PathKey(address(chain), 3000, 60, address(0), "");
+        vm.prank(owner); bb.setChainV4(address(chain), path);
+
+        uint256 q = bb.quote(100e6);
+        emit log_named_decimal_uint("CHAIN quoted for 100 USDG via ETH", q, 18);
+        assertGt(q, 9_800e18); // ~10,000 CHAIN minus two 0.3% fees and a little impact
+        assertLt(q, 10_000e18);
+        uint256 supply = chain.totalSupply();
+        vm.prank(keeper); uint256 got = bb.buyAndBurn(100e6, (q * 99) / 100);
+        assertEq(got, q, "the router delivers exactly the quote");
+        assertEq(supply - chain.totalSupply(), got, "every CHAIN bought is burned");
+        assertEq(IERC20F(USDG).balanceOf(address(bb)), 200e6);
+        assertEq(address(bb).balance, 0, "no ETH left behind");
+        vm.prank(keeper); vm.expectRevert(); bb.buyAndBurn(100e6, q * 2);
     }
 }

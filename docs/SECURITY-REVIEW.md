@@ -1,6 +1,64 @@
-# ElyChain contract review
+# ChainInk contract review
 
-## Elysium (chain 99901), 2026-12-01, commit `cd9dd35`
+## Ink (chain 57073), 2026-12-26
+
+This is an internal engineering review, **not an audit**. ChainInk (formerly ElyChain) moved from Elysium to
+Ink with new deployer and keeper wallets. Same contract designs as on Elysium, with the changes below.
+
+### What runs on Ink
+
+| Product | Contracts | Notes |
+|---|---|---|
+| Spot | Uniswap v3 **QuoterV2**, **SwapRouter02**, factory `0x6408…3424` (Ink Foundation deployment adopted by Uniswap, `Uniswap/contracts/deployments/57073.md`) | No ChainInk contract in the path. Exact ERC-20 approval to SwapRouter02 for this trade only, 20-minute deadline via `multicall(deadline, …)`, swap simulated before signing. |
+| Options | `ChainInkOptions` (physical, oracle-free), `ChainInkCashOptions` (weekly, cash-settled) | Unchanged logic. |
+| Oracle | `ChainInkOracle` | Pool check now reads the Uniswap **v3** pool `slot0`. The pool is looked up in the factory at listing (`list(token, fee)`), so only a genuine Uniswap v3 token/USDG pool can be used. |
+| Vaults | `ChainInkCallVault` × 3 (SPY, TSLA, PLTR) | Premium accumulator precision raised from 1e18 to 1e30 for 18-decimal tokens. |
+| Buyback | `ChainBuyback` | Routes on Uniswap **v3** (SwapRouter02 + QuoterV2) or **v4** (Universal Router + V4Quoter), up to 3 hops, e.g. USDG → ETH → $CHAIN. |
+
+### Assets
+- **Wrapped xStocks** (Backed / Kraken), 18 decimals: wSPYx `0xe7e5…b540`, wTSLAx `0xc3fd…1171`, wPLTRx `0x4a2d…1342`.
+  The plain xStocks rebase their balances for dividends, which breaks fixed-balance accounting, so every contract
+  uses the ERC-4626 wrappers, which never rebase. These are the current (v2) wrappers: `convertToAssets(1e18)`
+  equals the live xStock multiplier (checked on-chain for wSPYx: 1.00977 = SPYx.multiplier()).
+- **USDG** (Paxos Global Dollar), 6 decimals. The stablecoin for prices, premiums, payouts and fees, because the
+  stock liquidity on Ink is in wrapped-xStock/USDG pools; the USDC/xStock pools on Ink are empty.
+- Listed only where liquidity exists: on 2026-12-26 only SPY, TSLA and PLTR had in-range wrapped-xStock/USDG
+  liquidity (≈ $66k, $53k, $53k). wMSTRx/USDG had zero in-range liquidity; NVDA and AAPL trade only against ETH;
+  MSFT, AMZN, META and GOOGL have none on Ink.
+
+### Pricing the wrapped tokens
+The keeper publishes `share price × convertToAssets(1e18) / 1e18`, read on-chain each run (xStocks docs: one
+xStock tracks one share; one wrapped token is worth `convertToAssets` xStocks). At review time this put the keeper
+within 0.3–0.8% of the pool for all three, inside the 10% band. A wrong formula would show up as a constant gap of
+about the dividend multiplier (≈1% for SPY), well inside the band, so the band alone would not catch it: the formula
+was checked against the docs and against the live pools, and the keeper rejects a ratio outside 0.5–2.0.
+
+### ChainBuyback changes
+- `setChainV3(token, path)` / `setChainV4(token, path)`: the token is set **once**, as before.
+- `setRouteV3` / `setRouteV4` (owner): the route can move to another Uniswap pool for the **same** token. Every
+  route must start in USDG and end in $CHAIN (v3 path bytes are length- and endpoint-checked; v4 paths may not
+  contain USDG or $CHAIN mid-route, and carry no hook data). Each buy is still checked against the quoter of the
+  route actually used, capped per buy, and leaves no allowance behind (v3) or a same-block Permit2 allowance (v4).
+- Trust change: an owner could point the route at a thin pool it controls for the same token; the quote check
+  is relative to that pool. Mitigation: owner = multisig; route changes emit `RouteSet`.
+
+### Testing done (Ink)
+- Foundry unit + fuzz: 24 tests (2,000-run fuzzing), including the v3 oracle in both token orders, v3 multi-hop
+  and v4 multi-hop buybacks with route validation, and vault solvency with 18-decimal tokens (full payout, ≤ 2 units dust).
+- Fork of live Ink: see the results section added after the fork run.
+
+### Residual risks (Ink)
+- **No external audit yet.**
+- **Issuer powers.** Backed can pause, freeze and upgrade xStocks and their wrappers; a pause could trap collateral.
+- **Thin liquidity.** ≈ $50–66k per pool; large orders move the price and a thin pool is easier to push.
+- **Stablecoin.** Everything settles in USDG, not USDC.
+- **Owner key.** Deploy with `OWNER_ADDRESS` set to a multisig.
+
+---
+
+# Legacy: ElyChain on Elysium
+
+## Elysium (chain 99901), 2026-12-01, commit `cd9dd35` (retired 2026-12-26)
 
 This is an internal engineering review, **not an audit**.
 
