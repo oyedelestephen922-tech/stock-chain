@@ -2,9 +2,9 @@
 pragma solidity 0.8.24;
 
 import "forge-std/Test.sol";
-import {ElyOracle} from "../ElyOracle.sol";
-import {ElyCashOptions} from "../ElyCashOptions.sol";
-import {ElyCallVault} from "../ElyCallVault.sol";
+import {ChainInkOracle} from "../ChainInkOracle.sol";
+import {ChainInkCashOptions} from "../ChainInkCashOptions.sol";
+import {ChainInkCallVault} from "../ChainInkCallVault.sol";
 import {ChainBuyback, IV4Quoter} from "../ChainBuyback.sol";
 
 contract KTok {
@@ -19,55 +19,77 @@ contract KTok {
     function burn(uint256 a) external { require(burnable, "no burn"); balanceOf[msg.sender] -= a; totalSupply -= a; }
 }
 
-contract MockStateView {
-    mapping(bytes32 => uint160) public sqrtP;
-    function set(bytes32 id, uint160 p) external { sqrtP[id] = p; }
-    function getSlot0(bytes32 id) external view returns (uint160, int24, uint24, uint24) { return (sqrtP[id], 0, 0, 0); }
+contract MockPool {
+    address public token0; address public token1; uint160 public sqrtP;
+    constructor(address a, address b) { (token0, token1) = a < b ? (a, b) : (b, a); }
+    function set(uint160 p) external { sqrtP = p; }
+    function slot0() external view returns (uint160, int24, uint16, uint16, uint16, uint8, bool) { return (sqrtP, 0, 0, 1, 1, 0, true); }
 }
 
+contract MockFactory {
+    mapping(address => mapping(address => mapping(uint24 => address))) public pools;
+    function add(address pool, uint24 fee) external {
+        address a = MockPool(pool).token0(); address b = MockPool(pool).token1();
+        pools[a][b][fee] = pool; pools[b][a][fee] = pool;
+    }
+    function getPool(address a, address b, uint24 fee) external view returns (address) { return pools[a][b][fee]; }
+}
+
+/// Quotes `rate` CHAIN per stable unit (1e18-scaled) for both the v3 and the v4 quoter interfaces.
 contract MockQuoter {
-    uint256 public rate; // chain units out per 1 USDC unit, 1e18-scaled
+    uint256 public rate;
+    bytes public lastPath; uint256 public lastHops;
     function setRate(uint256 r) external { rate = r; }
-    function quoteExactInputSingle(IV4Quoter.QuoteExactSingleParams memory p) external view returns (uint256, uint256) {
+    function quoteExactInput(bytes memory path, uint256 amountIn) external returns (uint256, uint160[] memory, uint32[] memory, uint256) {
+        lastPath = path;
+        return ((amountIn * rate) / 1e18, new uint160[](0), new uint32[](0), 0);
+    }
+    function quoteExactInput(IV4Quoter.QuoteExactParams memory p) external returns (uint256, uint256) {
+        lastHops = p.path.length;
         return ((uint256(p.exactAmount) * rate) / 1e18, 0);
     }
 }
 
-/// Pays `rate` chain per USDC to the caller and pulls USDC through the caller's Permit2-style approval (simplified).
+/// Pays `rate` CHAIN per stable unit. Acts as SwapRouter02 (v3), Universal Router (v4) and Permit2.
 contract MockRouter {
     KTok public chain; KTok public usdc; MockQuoter public q; uint256 public skimBps;
     constructor(KTok c, KTok u, MockQuoter q_) { chain = c; usdc = u; q = q_; }
     function setSkim(uint256 b) external { skimBps = b; }
+    function _pay(address to, uint256 amountIn) internal returns (uint256 out) {
+        usdc.transferFrom(msg.sender, address(this), amountIn);
+        out = (amountIn * q.rate()) / 1e18;
+        out -= (out * skimBps) / 10_000;
+        chain.transfer(to, out);
+    }
     function execute(bytes calldata, bytes[] calldata inputs, uint256) external payable {
         (, bytes[] memory params) = abi.decode(inputs[0], (bytes, bytes[]));
         (, uint256 amountIn) = abi.decode(params[1], (address, uint256));
-        usdc.transferFrom(msg.sender, address(this), amountIn); // test permit2 == router
-        uint256 out = (amountIn * q.rate()) / 1e18;
-        out -= (out * skimBps) / 10_000;
-        chain.transfer(msg.sender, out);
+        _pay(msg.sender, amountIn);
     }
-    // Permit2 interface (test uses the router as permit2 too)
+    struct V3In { bytes path; address recipient; uint256 amountIn; uint256 amountOutMinimum; }
+    function exactInput(V3In calldata p) external payable returns (uint256 out) {
+        out = _pay(p.recipient, p.amountIn);
+        require(out >= p.amountOutMinimum, "slippage");
+    }
     function approve(address, address, uint160, uint48) external {}
 }
 
 contract KeeperSystemTest is Test {
-    KTok usdc; KTok tsla; MockStateView sv; ElyOracle oracle; ElyCashOptions opt;
+    KTok usdc; KTok tsla; MockPool pool; MockFactory factory; ChainInkOracle oracle; ChainInkCashOptions opt;
     address owner = address(0xA11CE); address keeper = address(0xBEE); address fees = address(0xFEE5);
     address writer = address(0xB0B); address buyer = address(0xCAFE); address alice = address(0xA1); address bob = address(0xB2);
-    uint256 constant SH = 1e8; uint256 constant USD = 1e6;
-    ElyOracle.PoolKey key;
-    bytes32 poolId;
+    uint256 constant SH = 1e18; uint256 constant USD = 1e6;
     uint256 expiry;
 
     function setUp() public {
         vm.warp(1_796_000_000); // Dec 2026
-        usdc = new KTok("USDC", 6); tsla = new KTok("EQTSLA", 8); sv = new MockStateView();
-        oracle = new ElyOracle(address(sv), address(usdc), owner, keeper, 1_000);
-        key = ElyOracle.PoolKey(address(tsla), address(usdc), 0x800000, 50, address(0x1234));
-        poolId = keccak256(abi.encode(key));
+        usdc = new KTok("USDG", 6); tsla = new KTok("wTSLAx", 18);
+        factory = new MockFactory(); pool = new MockPool(address(tsla), address(usdc)); factory.add(address(pool), 500);
+        oracle = new ChainInkOracle(address(factory), address(usdc), owner, keeper, 1_000);
         _setPool(400 * USD);
-        vm.prank(owner); oracle.list(address(tsla), key);
-        opt = new ElyCashOptions(address(usdc), address(oracle), owner, fees, 100);
+        vm.prank(owner); vm.expectRevert(ChainInkOracle.BadParam.selector); oracle.list(address(tsla), 3000); // no such pool
+        vm.prank(owner); oracle.list(address(tsla), 500);
+        opt = new ChainInkCashOptions(address(usdc), address(oracle), owner, fees, 100);
         expiry = oracle.nextExpiry(block.timestamp + 2 days);
         address[5] memory us = [writer, buyer, alice, bob, keeper];
         for (uint256 i; i < 5; i++) {
@@ -76,10 +98,10 @@ contract KeeperSystemTest is Test {
         }
     }
 
-    // sqrtPriceX96 for `price` USDC units per whole 8-dec share: ratio = price / 1e8
+    // sqrtPriceX96 for `price` stable units per whole 18-dec token, in whichever order the pool sorts them
     function _setPool(uint256 price) internal {
-        uint256 ratioX192 = (price << 192) / 1e8;
-        sv.set(poolId, uint160(_sqrt(ratioX192)));
+        uint256 ratioX192 = pool.token0() == address(tsla) ? (price << 192) / SH : (SH << 192) / price;
+        pool.set(uint160(_sqrt(ratioX192)));
     }
 
     function _sqrt(uint256 x) internal pure returns (uint256 z) { z = x; uint256 y = (x + 1) / 2; while (y < z) { z = y; y = (x / y + y) / 2; } }
@@ -102,7 +124,7 @@ contract KeeperSystemTest is Test {
         (uint256 px,) = oracle.latest(address(tsla)); assertEq(px, 430 * USD);
         p[0] = 445 * USD; // +11.25%
         vm.prank(keeper); vm.expectRevert(); oracle.pushPrices(t, p);
-        vm.prank(writer); vm.expectRevert(ElyOracle.NotKeeper.selector); oracle.pushPrices(t, p);
+        vm.prank(writer); vm.expectRevert(ChainInkOracle.NotKeeper.selector); oracle.pushPrices(t, p);
     }
 
     function testOracleSettlementRules() public {
@@ -110,13 +132,13 @@ contract KeeperSystemTest is Test {
         assertEq((expiry - 1 days - 21 hours) % 1 weeks, 0);
         address[] memory t = new address[](1); t[0] = address(tsla);
         uint256[] memory p = new uint256[](1); p[0] = 400 * USD;
-        vm.prank(keeper); vm.expectRevert(ElyOracle.OutsideWindow.selector); oracle.recordSettlement(expiry, t, p);
-        vm.prank(keeper); vm.expectRevert(ElyOracle.NotExpiry.selector); oracle.recordSettlement(expiry + 1, t, p);
+        vm.prank(keeper); vm.expectRevert(ChainInkOracle.OutsideWindow.selector); oracle.recordSettlement(expiry, t, p);
+        vm.prank(keeper); vm.expectRevert(ChainInkOracle.NotExpiry.selector); oracle.recordSettlement(expiry + 1, t, p);
         vm.warp(expiry + 1);
         vm.prank(keeper); oracle.recordSettlement(expiry, t, p);
         vm.prank(keeper); vm.expectRevert(); oracle.recordSettlement(expiry, t, p);
         vm.warp(expiry + 1 weeks + 73 hours);
-        vm.prank(keeper); vm.expectRevert(ElyOracle.OutsideWindow.selector); oracle.recordSettlement(expiry + 1 weeks, t, p);
+        vm.prank(keeper); vm.expectRevert(ChainInkOracle.OutsideWindow.selector); oracle.recordSettlement(expiry + 1 weeks, t, p);
     }
 
     // ─── Cash options ─────────────────────────────────────────────────────────
@@ -162,7 +184,7 @@ contract KeeperSystemTest is Test {
         uint256 id = _write(false, 400 * USD, SH, 7 * USD);
         vm.prank(buyer); opt.buy(id, SH, type(uint256).max);
         vm.warp(expiry + 10 hours);
-        vm.expectRevert(ElyCashOptions.NotSettled.selector); opt.settleWriter(id);
+        vm.expectRevert(ChainInkCashOptions.NotSettled.selector); opt.settleWriter(id);
         vm.warp(expiry + 73 hours);
         (uint8 st,) = opt.status(id); assertEq(st, 3);
         uint256 b = usdc.balanceOf(buyer);
@@ -198,8 +220,8 @@ contract KeeperSystemTest is Test {
 
     // ─── Vault ────────────────────────────────────────────────────────────────
 
-    function _vault() internal returns (ElyCallVault v) {
-        v = new ElyCallVault(ElyCallVault.Init({
+    function _vault() internal returns (ChainInkCallVault v) {
+        v = new ChainInkCallVault(ChainInkCallVault.Init({
             asset: address(tsla), stable: address(usdc), options: address(opt), oracle: address(oracle),
             owner: owner, keeper: keeper, feeRecipient: fees, perfFeeBps: 1_000,
             minOtmBps: 500, minPremiumBps: 10, writeRatioBps: 10_000, maxPriceAge: 2 hours
@@ -214,16 +236,16 @@ contract KeeperSystemTest is Test {
     }
 
     function testVaultFullCycle() public {
-        ElyCallVault v = _vault();
+        ChainInkCallVault v = _vault();
         vm.prank(alice); v.deposit(10 * SH);
         v.processRound();
         vm.prank(alice); v.claim();
         assertEq(v.balanceOf(alice), 10 * SH);
 
         _push(400 * USD);
-        vm.prank(keeper); vm.expectRevert(ElyCallVault.StrikeTooLow.selector); v.startRound(410 * USD, 5 * USD);
-        vm.prank(keeper); vm.expectRevert(ElyCallVault.PremiumTooLow.selector); v.startRound(420 * USD, 0.4e6 / 10);
-        vm.prank(alice); vm.expectRevert(ElyCallVault.NotKeeper.selector); v.startRound(420 * USD, 5 * USD);
+        vm.prank(keeper); vm.expectRevert(ChainInkCallVault.StrikeTooLow.selector); v.startRound(410 * USD, 5 * USD);
+        vm.prank(keeper); vm.expectRevert(ChainInkCallVault.PremiumTooLow.selector); v.startRound(420 * USD, 0.4e6 / 10);
+        vm.prank(alice); vm.expectRevert(ChainInkCallVault.NotKeeper.selector); v.startRound(420 * USD, 5 * USD);
         vm.prank(keeper); uint256 id = v.startRound(420 * USD, 5 * USD);
         expiry = v.roundExpiry();
 
@@ -237,7 +259,7 @@ contract KeeperSystemTest is Test {
         assertEq(usdc.balanceOf(fees), 1_980_000);
         v.processRound();
         // alice owns 10 - 0.8 = 9.2 shares of stock; bob's 10 shares were priced after the loss
-        assertApproxEqAbs(v.totalAssets(), 19.2e8, 2);
+        assertApproxEqAbs(v.totalAssets(), 19.2e18, 2);
         vm.prank(bob); v.claim();
         assertApproxEqRel(v.balanceOf(bob), (10 * SH * 10 * SH) / (92 * SH / 10), 1e12);
         assertEq(v.pendingRewards(bob), 0);
@@ -247,12 +269,12 @@ contract KeeperSystemTest is Test {
         v.processRound();
         uint256 t0 = tsla.balanceOf(alice); uint256 u0 = usdc.balanceOf(alice);
         vm.prank(alice); v.claim();
-        assertApproxEqAbs(tsla.balanceOf(alice) - t0, 9.2e8, 2);
+        assertApproxEqAbs(tsla.balanceOf(alice) - t0, 9.2e18, 2);
         assertApproxEqAbs(usdc.balanceOf(alice) - u0, 17_820_000, 2);
     }
 
     function testVaultExitWithoutKeeper() public {
-        ElyCallVault v = _vault();
+        ChainInkCallVault v = _vault();
         vm.prank(alice); v.deposit(5 * SH);
         v.processRound();
         _push(400 * USD);
@@ -269,7 +291,7 @@ contract KeeperSystemTest is Test {
     }
 
     function testVaultRewardsFollowTransfers() public {
-        ElyCallVault v = _vault();
+        ChainInkCallVault v = _vault();
         vm.prank(alice); v.deposit(10 * SH);
         v.processRound();
         vm.prank(alice); v.claim();
@@ -286,8 +308,8 @@ contract KeeperSystemTest is Test {
 
 
     function testFuzzVaultSolvency(uint64 a1, uint64 a2, uint64 sold, uint32 settleUsd, uint64 w1) public {
-        ElyCallVault v = _vault();
-        a1 = uint64(bound(a1, 1e4, 50 * SH)); a2 = uint64(bound(a2, 1e4, 50 * SH));
+        ChainInkCallVault v = _vault();
+        a1 = uint64(bound(a1, 1e14, 18 * SH)); a2 = uint64(bound(a2, 1e14, 18 * SH));
         vm.prank(alice); v.deposit(a1);
         v.processRound();
         vm.prank(alice); v.claim();
@@ -317,36 +339,90 @@ contract KeeperSystemTest is Test {
 
     // ─── Buyback ──────────────────────────────────────────────────────────────
 
-    function testBuyback() public {
-        KTok chain = new KTok("CHAIN", 18);
-        MockQuoter q = new MockQuoter(); q.setRate(5e31); // 50 CHAIN (18 dec) per USDC (6 dec)
-        MockRouter r = new MockRouter(chain, usdc, q);
+    function _bb() internal returns (ChainBuyback bb, KTok chain, MockQuoter q, MockRouter r) {
+        chain = new KTok("CHAIN", 18);
+        q = new MockQuoter(); q.setRate(5e31); // 50 CHAIN (18 dec) per USDG (6 dec)
+        r = new MockRouter(chain, usdc, q);
         chain.mint(address(r), 1e30);
-        ChainBuyback bb = new ChainBuyback(address(usdc), address(r), address(r), address(q), owner, keeper, 1_000 * USD, 200);
+        bb = new ChainBuyback(ChainBuyback.Init({
+            usdc: address(usdc), permit2: address(r), router: address(r), quoter: address(q),
+            swapRouter: address(r), quoterV2: address(q), owner: owner, keeper: keeper,
+            maxPerBuy: 1_000 * USD, maxSlippageBps: 200
+        }));
         usdc.mint(address(bb), 5_000 * USD);
+    }
 
-        vm.prank(keeper); vm.expectRevert(ChainBuyback.ChainNotSet.selector); bb.buyAndBurn(100 * USD, 1);
-        // before launch the owner can still move fees
-        vm.prank(owner); bb.sweep(address(usdc), owner, 1_000 * USD);
-
-        IV4Quoter.PoolKey memory k = IV4Quoter.PoolKey(address(usdc), address(chain), 3000, 60, address(0));
-        if (address(chain) < address(usdc)) k = IV4Quoter.PoolKey(address(chain), address(usdc), 3000, 60, address(0));
-        vm.prank(owner); bb.setChain(address(chain), k);
-        vm.prank(owner); vm.expectRevert(ChainBuyback.ChainAlreadySet.selector); bb.setChain(address(chain), k);
-        vm.prank(owner); vm.expectRevert(ChainBuyback.Locked.selector); bb.sweep(address(usdc), owner, 1);
-
+    function _runBuys(ChainBuyback bb, KTok chain, MockRouter r) internal {
         uint256 quoteOut = bb.quote(100 * USD);
+        assertEq(quoteOut, 5_000e18);
         vm.prank(keeper); vm.expectRevert(); bb.buyAndBurn(100 * USD, quoteOut / 2);     // keeper asks too little
         vm.prank(keeper); vm.expectRevert(ChainBuyback.TooMuch.selector); bb.buyAndBurn(2_000 * USD, 1);
+        vm.prank(alice); vm.expectRevert(ChainBuyback.NotKeeper.selector); bb.buyAndBurn(100 * USD, quoteOut);
         vm.prank(keeper); bb.buyAndBurn(100 * USD, quoteOut * 99 / 100);                 // token has no burn(): goes to dead
         assertEq(chain.balanceOf(bb.DEAD()), quoteOut);
+        assertEq(usdc.allowance(address(bb), address(r)) , 0);                           // no allowance left behind
         chain.setBurnable(true);
         uint256 supply = chain.totalSupply();
         vm.prank(keeper); bb.buyAndBurn(100 * USD, quoteOut * 99 / 100);
         assertEq(supply - chain.totalSupply(), quoteOut);
         assertEq(bb.totalBurned(), 2 * quoteOut);
         assertEq(bb.totalSpent(), 200 * USD);
+        assertEq(bb.buyCount(), 2);
         r.setSkim(500); // router delivers 5% less than promised
         vm.prank(keeper); vm.expectRevert(); bb.buyAndBurn(100 * USD, quoteOut * 99 / 100);
+    }
+
+    function testBuybackV3MultiHop() public {
+        (ChainBuyback bb, KTok chain, MockQuoter q, MockRouter r) = _bb();
+        vm.prank(keeper); vm.expectRevert(ChainBuyback.ChainNotSet.selector); bb.buyAndBurn(100 * USD, 1);
+        vm.prank(owner); bb.sweep(address(usdc), owner, 1_000 * USD); // before launch the owner can still move fees
+
+        address weth = address(0x4200000000000000000000000000000000000006);
+        bytes memory path = abi.encodePacked(address(usdc), uint24(500), weth, uint24(10_000), address(chain));
+        vm.prank(alice); vm.expectRevert(ChainBuyback.NotOwner.selector); bb.setChainV3(address(chain), path);
+        vm.prank(owner); vm.expectRevert(ChainBuyback.BadRoute.selector); bb.setChainV3(address(chain), abi.encodePacked(weth, uint24(500), address(chain)));
+        vm.prank(owner); vm.expectRevert(ChainBuyback.BadRoute.selector); bb.setChainV3(address(chain), abi.encodePacked(address(usdc), uint24(500), weth));
+        vm.prank(owner); vm.expectRevert(ChainBuyback.BadRoute.selector); bb.setChainV3(address(chain), abi.encodePacked(address(usdc), uint24(500), address(chain), uint8(1)));
+        vm.prank(owner); bb.setChainV3(address(chain), path);
+        assertEq(uint8(bb.routeKind()), 1);
+        vm.prank(owner); vm.expectRevert(ChainBuyback.ChainAlreadySet.selector); bb.setChainV3(address(chain), path);
+        vm.prank(owner); vm.expectRevert(ChainBuyback.Locked.selector); bb.sweep(address(usdc), owner, 1);
+        vm.prank(owner); vm.expectRevert(ChainBuyback.Locked.selector); bb.sweep(address(chain), owner, 1);
+        _runBuys(bb, chain, r);
+        assertEq(q.lastPath(), path);
+    }
+
+    function testBuybackV4ThenRouteChange() public {
+        (ChainBuyback bb, KTok chain, MockQuoter q, MockRouter r) = _bb();
+        IV4Quoter.PathKey[] memory p = new IV4Quoter.PathKey[](2);
+        p[0] = IV4Quoter.PathKey(address(0), 500, 10, address(0), "");        // USDG -> ETH
+        p[1] = IV4Quoter.PathKey(address(chain), 10_000, 200, address(0), ""); // ETH -> CHAIN
+        IV4Quoter.PathKey[] memory bad = new IV4Quoter.PathKey[](1);
+        bad[0] = IV4Quoter.PathKey(address(0), 500, 10, address(0), "");
+        vm.prank(owner); vm.expectRevert(ChainBuyback.BadRoute.selector); bb.setChainV4(address(chain), bad);
+        vm.prank(owner); bb.setChainV4(address(chain), p);
+        assertEq(uint8(bb.routeKind()), 2);
+        assertEq(bb.v4Path().length, 2);
+        _runBuys(bb, chain, r);
+        assertEq(q.lastHops(), 2);
+        // liquidity moves to a direct v3 pool: the owner can move the route, never the token
+        r.setSkim(0);
+        vm.prank(owner); bb.setRouteV3(abi.encodePacked(address(usdc), uint24(3000), address(chain)));
+        assertEq(uint8(bb.routeKind()), 1);
+        assertEq(bb.v4Path().length, 0);
+        vm.prank(keeper); bb.buyAndBurn(100 * USD, 4_950e18);
+        assertEq(bb.buyCount(), 3);
+    }
+
+    function testOracleTokenAsToken0() public {
+        // a second listing where the stock sorts first in the pool
+        KTok low = new KTok("wLOWx", 18);
+        while (address(low) > address(usdc)) low = new KTok("wLOWx", 18);
+        MockPool p2 = new MockPool(address(low), address(usdc)); factory.add(address(p2), 500);
+        assertEq(p2.token0(), address(low));
+        p2.set(uint160(_sqrt((uint256(250 * USD) << 192) / SH)));
+        vm.prank(owner); oracle.list(address(low), 500);
+        assertApproxEqRel(oracle.poolPrice(address(low)), 250 * USD, 1e12);
+        assertApproxEqRel(oracle.poolPrice(address(tsla)), 400 * USD, 1e12);
     }
 }

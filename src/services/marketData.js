@@ -15,14 +15,9 @@ import { seeded } from '../utils/random';
 
 // Asset catalogue (names only). Demo prices below are arbitrary and NOT real quotes.
 const DEMO_ASSETS = [
-  ['TSLA', 'Tesla', 250, 'Automotive / Clean Tech'],
-  ['NVDA', 'NVIDIA', 140, 'Semiconductors / AI'],
-  ['AAPL', 'Apple', 210, 'Consumer Technology'],
-  ['MSFT', 'Microsoft', 480, 'Software / Cloud'],
-  ['AMZN', 'Amazon', 250, 'E-commerce / Cloud'],
-  ['META', 'Meta Platforms', 560, 'Internet / AI'],
-  ['GOOGL', 'Alphabet', 170, 'Internet / Cloud'],
   ['SPY', 'S&P 500 ETF', 560, 'Index Fund'],
+  ['TSLA', 'Tesla', 250, 'Automotive / Clean Tech'],
+  ['PLTR', 'Palantir', 150, 'Software / AI'],
 ];
 
 function demoSeries(symbol, base, points, vol) {

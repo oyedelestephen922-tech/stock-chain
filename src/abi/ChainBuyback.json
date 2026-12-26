@@ -2,44 +2,61 @@
   {
     "inputs": [
       {
-        "internalType": "address",
-        "name": "usdc_",
-        "type": "address"
-      },
-      {
-        "internalType": "address",
-        "name": "permit2_",
-        "type": "address"
-      },
-      {
-        "internalType": "address",
-        "name": "router_",
-        "type": "address"
-      },
-      {
-        "internalType": "address",
-        "name": "quoter_",
-        "type": "address"
-      },
-      {
-        "internalType": "address",
-        "name": "owner_",
-        "type": "address"
-      },
-      {
-        "internalType": "address",
-        "name": "keeper_",
-        "type": "address"
-      },
-      {
-        "internalType": "uint256",
-        "name": "maxPerBuy_",
-        "type": "uint256"
-      },
-      {
-        "internalType": "uint16",
-        "name": "maxSlippageBps_",
-        "type": "uint16"
+        "components": [
+          {
+            "internalType": "address",
+            "name": "usdc",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "permit2",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "router",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "quoter",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "swapRouter",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "quoterV2",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "owner",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "keeper",
+            "type": "address"
+          },
+          {
+            "internalType": "uint256",
+            "name": "maxPerBuy",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint16",
+            "name": "maxSlippageBps",
+            "type": "uint16"
+          }
+        ],
+        "internalType": "struct ChainBuyback.Init",
+        "name": "p",
+        "type": "tuple"
       }
     ],
     "stateMutability": "nonpayable",
@@ -48,6 +65,11 @@
   {
     "inputs": [],
     "name": "BadParam",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "BadRoute",
     "type": "error"
   },
   {
@@ -161,12 +183,6 @@
         "internalType": "address",
         "name": "chain",
         "type": "address"
-      },
-      {
-        "indexed": false,
-        "internalType": "bytes32",
-        "name": "poolId",
-        "type": "bytes32"
       }
     ],
     "name": "ChainSet",
@@ -265,6 +281,25 @@
     "anonymous": false,
     "inputs": [
       {
+        "indexed": false,
+        "internalType": "enum ChainBuyback.Kind",
+        "name": "kind",
+        "type": "uint8"
+      },
+      {
+        "indexed": false,
+        "internalType": "bytes32",
+        "name": "routeHash",
+        "type": "bytes32"
+      }
+    ],
+    "name": "RouteSet",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
         "indexed": true,
         "internalType": "address",
         "name": "token",
@@ -294,6 +329,19 @@
         "internalType": "address",
         "name": "",
         "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "MAX_HOPS",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
       }
     ],
     "stateMutability": "view",
@@ -363,52 +411,6 @@
       {
         "internalType": "address",
         "name": "",
-        "type": "address"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "chainIsCurrency0",
-    "outputs": [
-      {
-        "internalType": "bool",
-        "name": "",
-        "type": "bool"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "chainPool",
-    "outputs": [
-      {
-        "internalType": "address",
-        "name": "currency0",
-        "type": "address"
-      },
-      {
-        "internalType": "address",
-        "name": "currency1",
-        "type": "address"
-      },
-      {
-        "internalType": "uint24",
-        "name": "fee",
-        "type": "uint24"
-      },
-      {
-        "internalType": "int24",
-        "name": "tickSpacing",
-        "type": "int24"
-      },
-      {
-        "internalType": "address",
-        "name": "hooks",
         "type": "address"
       }
     ],
@@ -540,6 +542,32 @@
   },
   {
     "inputs": [],
+    "name": "quoterV2",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "routeKind",
+    "outputs": [
+      {
+        "internalType": "enum ChainBuyback.Kind",
+        "name": "",
+        "type": "uint8"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
     "name": "router",
     "outputs": [
       {
@@ -559,15 +587,28 @@
         "type": "address"
       },
       {
+        "internalType": "bytes",
+        "name": "path",
+        "type": "bytes"
+      }
+    ],
+    "name": "setChainV3",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "token",
+        "type": "address"
+      },
+      {
         "components": [
           {
             "internalType": "address",
-            "name": "currency0",
-            "type": "address"
-          },
-          {
-            "internalType": "address",
-            "name": "currency1",
+            "name": "intermediateCurrency",
             "type": "address"
           },
           {
@@ -584,14 +625,19 @@
             "internalType": "address",
             "name": "hooks",
             "type": "address"
+          },
+          {
+            "internalType": "bytes",
+            "name": "hookData",
+            "type": "bytes"
           }
         ],
-        "internalType": "struct IV4Quoter.PoolKey",
-        "name": "key",
-        "type": "tuple"
+        "internalType": "struct IV4Quoter.PathKey[]",
+        "name": "path",
+        "type": "tuple[]"
       }
     ],
-    "name": "setChain",
+    "name": "setChainV4",
     "outputs": [],
     "stateMutability": "nonpayable",
     "type": "function"
@@ -625,6 +671,72 @@
     "name": "setLimits",
     "outputs": [],
     "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes",
+        "name": "path",
+        "type": "bytes"
+      }
+    ],
+    "name": "setRouteV3",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "address",
+            "name": "intermediateCurrency",
+            "type": "address"
+          },
+          {
+            "internalType": "uint24",
+            "name": "fee",
+            "type": "uint24"
+          },
+          {
+            "internalType": "int24",
+            "name": "tickSpacing",
+            "type": "int24"
+          },
+          {
+            "internalType": "address",
+            "name": "hooks",
+            "type": "address"
+          },
+          {
+            "internalType": "bytes",
+            "name": "hookData",
+            "type": "bytes"
+          }
+        ],
+        "internalType": "struct IV4Quoter.PathKey[]",
+        "name": "path",
+        "type": "tuple[]"
+      }
+    ],
+    "name": "setRouteV4",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "swapRouter",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
     "type": "function"
   },
   {
@@ -697,6 +809,59 @@
         "internalType": "address",
         "name": "",
         "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "v3Path",
+    "outputs": [
+      {
+        "internalType": "bytes",
+        "name": "",
+        "type": "bytes"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "v4Path",
+    "outputs": [
+      {
+        "components": [
+          {
+            "internalType": "address",
+            "name": "intermediateCurrency",
+            "type": "address"
+          },
+          {
+            "internalType": "uint24",
+            "name": "fee",
+            "type": "uint24"
+          },
+          {
+            "internalType": "int24",
+            "name": "tickSpacing",
+            "type": "int24"
+          },
+          {
+            "internalType": "address",
+            "name": "hooks",
+            "type": "address"
+          },
+          {
+            "internalType": "bytes",
+            "name": "hookData",
+            "type": "bytes"
+          }
+        ],
+        "internalType": "struct IV4Quoter.PathKey[]",
+        "name": "",
+        "type": "tuple[]"
       }
     ],
     "stateMutability": "view",

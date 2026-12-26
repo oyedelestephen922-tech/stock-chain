@@ -1,7 +1,7 @@
 import { createPublicClient, createWalletClient, custom, defineChain, http } from 'viem';
 import { NETWORK } from '../config/network.js';
 
-/** viem chain object for the configured network (Elysium by default). */
+/** viem chain object for the configured network (Ink by default). */
 export const chain = defineChain({
   id: NETWORK.chainId,
   name: NETWORK.name,

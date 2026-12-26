@@ -2,7 +2,7 @@
 pragma solidity 0.8.24;
 
 import "forge-std/Test.sol";
-import "../ElyOptions.sol";
+import "../ChainInkOptions.sol";
 
 contract Tok {
     string public symbol; uint8 public decimals; uint256 public totalSupply; uint16 public feeBps;
@@ -18,16 +18,16 @@ contract Tok {
     function _t(address f, address to, uint256 a) internal { require(!frozen[f] && !frozen[to], "frozen"); balanceOf[f] -= a; uint256 fee = a * feeBps / 10000; balanceOf[to] += a - fee; }
 }
 
-contract ElyOptionsTest is Test {
-    ElyOptions opt; Tok usdc; Tok tsla; Tok junk;
+contract ChainInkOptionsTest is Test {
+    ChainInkOptions opt; Tok usdc; Tok tsla; Tok junk;
     address owner = address(0xA11CE); address treasury = address(0x7EA5);
     address writer = address(0xB0B); address buyer = address(0xCAFE); address other = address(0xD00D);
     uint256 constant SH = 1e8;   // 1 share, 8 decimals
     uint256 constant USD = 1e6;  // 1 USDC
 
     function setUp() public {
-        usdc = new Tok("USDC", 6); tsla = new Tok("EQTSLA", 8); junk = new Tok("JUNK", 8);
-        opt = new ElyOptions(address(usdc), owner, treasury, 100); // 1%
+        usdc = new Tok("USDC", 6); tsla = new Tok("wTSLAx", 8); junk = new Tok("JUNK", 8);
+        opt = new ChainInkOptions(address(usdc), owner, treasury, 100); // 1%
         vm.prank(owner); opt.setListed(address(tsla), true);
         for (uint256 i; i < 3; i++) {
             address u = [writer, buyer, other][i];
@@ -54,7 +54,7 @@ contract ElyOptionsTest is Test {
         vm.prank(writer); opt.cancel(id);                                   // unsold 1.5 shares back
         assertEq(tsla.balanceOf(address(opt)), SH / 4);
         vm.warp(block.timestamp + 8 days);
-        vm.prank(buyer); vm.expectRevert(ElyOptions.Expired.selector); opt.exercise(id, SH / 4);
+        vm.prank(buyer); vm.expectRevert(ChainInkOptions.Expired.selector); opt.exercise(id, SH / 4);
         vm.prank(writer); opt.reclaim(id);
         assertEq(tsla.balanceOf(address(opt)), 0);
         assertEq(tsla.balanceOf(writer), 100 * SH - SH / 4);
@@ -107,25 +107,25 @@ contract ElyOptionsTest is Test {
     }
 
     function testAccessAndGuards() public {
-        vm.prank(writer); vm.expectRevert(ElyOptions.NotListed.selector);
+        vm.prank(writer); vm.expectRevert(ChainInkOptions.NotListed.selector);
         opt.write(address(junk), true, 1, uint64(block.timestamp + 2 days), 1, 1);
-        vm.prank(writer); vm.expectRevert(ElyOptions.BadParam.selector);
+        vm.prank(writer); vm.expectRevert(ChainInkOptions.BadParam.selector);
         opt.write(address(tsla), true, 1, uint64(block.timestamp + 10 minutes), 1, 1);
         uint256 id = _write(true, 400 * USD, SH, 10 * USD);
-        vm.prank(other); vm.expectRevert(ElyOptions.NotWriter.selector); opt.cancel(id);
-        vm.prank(writer); vm.expectRevert(ElyOptions.NotExpired.selector); opt.reclaim(id);
-        vm.prank(buyer); vm.expectRevert(ElyOptions.Insufficient.selector); opt.buy(id, 2 * SH, type(uint256).max);
-        vm.prank(buyer); vm.expectRevert(ElyOptions.BadParam.selector); opt.buy(id, SH, 9 * USD); // slippage guard
-        vm.prank(other); vm.expectRevert(ElyOptions.Insufficient.selector); opt.exercise(id, 1);
-        vm.prank(other); vm.expectRevert(ElyOptions.NotOwner.selector); opt.setPaused(true);
-        vm.prank(owner); vm.expectRevert(ElyOptions.BadParam.selector); opt.setFee(201, treasury);
+        vm.prank(other); vm.expectRevert(ChainInkOptions.NotWriter.selector); opt.cancel(id);
+        vm.prank(writer); vm.expectRevert(ChainInkOptions.NotExpired.selector); opt.reclaim(id);
+        vm.prank(buyer); vm.expectRevert(ChainInkOptions.Insufficient.selector); opt.buy(id, 2 * SH, type(uint256).max);
+        vm.prank(buyer); vm.expectRevert(ChainInkOptions.BadParam.selector); opt.buy(id, SH, 9 * USD); // slippage guard
+        vm.prank(other); vm.expectRevert(ChainInkOptions.Insufficient.selector); opt.exercise(id, 1);
+        vm.prank(other); vm.expectRevert(ChainInkOptions.NotOwner.selector); opt.setPaused(true);
+        vm.prank(owner); vm.expectRevert(ChainInkOptions.BadParam.selector); opt.setFee(201, treasury);
     }
 
     function testPauseNeverTrapsUsers() public {
         uint256 id = _write(true, 400 * USD, SH, 10 * USD);
         vm.prank(buyer); opt.buy(id, SH / 2, type(uint256).max);
         vm.prank(owner); opt.setPaused(true);
-        vm.prank(buyer); vm.expectRevert(ElyOptions.IsPaused.selector); opt.buy(id, 1, type(uint256).max);
+        vm.prank(buyer); vm.expectRevert(ChainInkOptions.IsPaused.selector); opt.buy(id, 1, type(uint256).max);
         vm.prank(buyer); opt.exercise(id, SH / 4);
         vm.prank(writer); opt.cancel(id);
         vm.prank(writer); opt.withdraw(address(usdc));
@@ -144,7 +144,7 @@ contract ElyOptionsTest is Test {
 
     function testRejectsFeeOnTransfer() public {
         tsla.setFee(10);
-        vm.prank(writer); vm.expectRevert(ElyOptions.ExactAmountNotReceived.selector);
+        vm.prank(writer); vm.expectRevert(ChainInkOptions.ExactAmountNotReceived.selector);
         opt.write(address(tsla), true, 1, uint64(block.timestamp + 2 days), SH, 1);
     }
 

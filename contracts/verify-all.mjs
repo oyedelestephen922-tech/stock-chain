@@ -1,95 +1,110 @@
-// Verifies the deployed contracts on the Elysium Blockscout explorer (Etherscan-compatible API, no key).
+// Verifies every deployed ChainInk contract so its source code is public on Ink.
 //
 //   npm run verify:all
 //
-// Sends exactly the Standard-JSON input that contracts/compile.mjs compiles, with the solc version
+// 1. Sourcify (sourcify.dev): open, keyless verification that Ink's Blockscout explorer reads, so the
+//    code shows as verified on explorer.inkonchain.com.
+// 2. If Sourcify is unreachable, the Blockscout Etherscan-style API on explorer.inkonchain.com.
+// 3. If both fail, it writes contracts/verify-input.json and prints how to verify by hand.
+//
+// It sends exactly the Standard-JSON input contracts/compile.mjs compiles, with the solc version
 // pinned in package.json, so the bytecode matches what deploy-all.mjs put on-chain.
-// If the API is unreachable, the script prints the settings for verifying by hand in the explorer.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { loadEnv, getNetwork } from './elysium.config.mjs';
+import { loadEnv, getNetwork, recordPath } from './ink.config.mjs';
 import { solcInput } from './compile.mjs';
 
 const require = createRequire(import.meta.url);
 loadEnv();
 const NET = getNetwork();
+const SOURCIFY = (process.env.SOURCIFY_URL || 'https://sourcify.dev/server').replace(/\/$/, '');
 
-const recordPath = `contracts/deployment-elysium-${NET.chainId}.json`;
-if (!fs.existsSync(recordPath)) {
-  console.error(`No ${recordPath}. Run npm run deploy:all first.`);
+const path = recordPath(NET.chainId);
+if (!fs.existsSync(path)) {
+  console.error(`No ${path}. Run npm run deploy:all first.`);
   process.exit(1);
 }
-const record = JSON.parse(fs.readFileSync(recordPath, 'utf8'));
-const COMPILER = 'v' + require('solc').version().replace(/\.Emscripten.*$/, ''); // v0.8.24+commit.e11b9ed9
-const API = NET.explorerApiUrl;
+const record = JSON.parse(fs.readFileSync(path, 'utf8'));
+const COMPILER_LONG = require('solc').version().replace(/\.Emscripten.*$/, ''); // 0.8.24+commit.e11b9ed9
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const getJson = async (url, init) => {
+  const res = await fetch(url, init);
+  const text = await res.text();
+  try { return { status: res.status, json: JSON.parse(text) }; } catch { return { status: res.status, json: null }; }
+};
 
-// Every contract in the deployment record, with the line endings it was compiled with.
 const targets = Object.entries(record.constructorArgs).map(([address, c]) => ({
-  name: c.name,
-  label: c.label || c.name,
-  file: `${c.name}.sol`,
-  address,
-  eol: c.eol || record.sourceLineEndings || 'lf',
+  name: c.name, label: c.label || c.name, file: `${c.name}.sol`, address, eol: c.eol || 'lf', args: c.args || '',
 }));
 
-async function isVerified(address) {
-  try {
-    const j = await (await fetch(`${API}?module=contract&action=getsourcecode&address=${address}`)).json();
-    return Boolean(j.result?.[0]?.SourceCode);
-  } catch {
-    return false;
-  }
+async function sourcifyStatus(address) {
+  const { status, json } = await getJson(`${SOURCIFY}/v2/contract/${NET.chainId}/${address}`);
+  if (status !== 200 || !json) return null;
+  return json.match || json.runtimeMatch || null; // 'exact_match' | 'match' | null
 }
 
-async function verify(t) {
-  if (await isVerified(t.address)) return 'already verified';
-  const input = solcInput({ eol: t.eol });
-  const ctor = record.constructorArgs[t.address.toLowerCase()]?.args || '';
-  const form = new URLSearchParams({
-    module: 'contract',
-    action: 'verifysourcecode',
-    codeformat: 'solidity-standard-json-input',
-    sourceCode: JSON.stringify(input),
-    contractaddress: t.address,
-    contractname: `${t.file}:${t.name}`,
-    compilerversion: COMPILER,
-    constructorArguements: ctor, // (sic) Etherscan's spelling
+async function viaSourcify(t) {
+  const done = await sourcifyStatus(t.address);
+  if (done) return `already verified (${done})`;
+  const body = {
+    stdJsonInput: solcInput({ eol: t.eol }),
+    compilerVersion: COMPILER_LONG,
+    contractIdentifier: `${t.file}:${t.name}`,
+    creationTransactionHash: record.constructorArgs[t.address]?.txHash,
+  };
+  const { status, json } = await getJson(`${SOURCIFY}/v2/verify/${NET.chainId}/${t.address}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
   });
-  const res = await fetch(API, { method: 'POST', body: form });
-  const text = await res.text();
-  let json;
-  try { json = JSON.parse(text); } catch { throw new Error(`explorer API returned HTTP ${res.status} (not JSON)`); }
+  if (status === 409) return 'already verified';
+  if (status !== 202 || !json?.verificationId) throw new Error(`Sourcify HTTP ${status}: ${json?.message || json?.customCode || 'no job'}`);
+  for (let i = 0; i < 40; i++) {
+    await sleep(3000);
+    const job = (await getJson(`${SOURCIFY}/v2/verify/${json.verificationId}`)).json;
+    if (job?.isJobCompleted) {
+      if (job.error) throw new Error(`Sourcify: ${job.error.message || job.error.customCode}`);
+      return `verified (${job.contract?.match || job.contract?.runtimeMatch || 'match'})`;
+    }
+  }
+  return 'submitted to Sourcify (still compiling; run again in a minute to confirm)';
+}
+
+async function viaBlockscout(t) {
+  const API = NET.explorerApiUrl;
+  const form = new URLSearchParams({
+    module: 'contract', action: 'verifysourcecode', codeformat: 'solidity-standard-json-input',
+    sourceCode: JSON.stringify(solcInput({ eol: t.eol })), contractaddress: t.address,
+    contractname: `${t.file}:${t.name}`, compilerversion: `v${COMPILER_LONG}`, constructorArguements: t.args,
+  });
+  const { status, json } = await getJson(API, { method: 'POST', body: form });
+  if (!json) throw new Error(`Blockscout API HTTP ${status} (blocked or down)`);
   const msg = `${json.result ?? ''} ${json.message ?? ''}`.trim();
   if (/already verified/i.test(msg)) return 'already verified';
-  if (json.status !== '1') throw new Error(msg);
-  for (let i = 0; i < 30; i++) {
-    await sleep(3000);
-    const st = await (await fetch(`${API}?module=contract&action=checkverifystatus&guid=${json.result}`)).json();
-    const r = String(st.result || '');
-    if (/pass|verified/i.test(r)) return 'verified';
-    if (/fail/i.test(r)) throw new Error(r);
-  }
-  return 'pending (check the explorer in a minute)';
+  if (json.status !== '1') throw new Error(`Blockscout: ${msg}`);
+  return 'submitted to Blockscout';
 }
 
 async function main() {
-  console.log(`Verifying on ${NET.name} (${NET.chainId}) via ${API}  ·  compiler ${COMPILER}\n`);
+  console.log(`Verifying ${targets.length} contracts on ${NET.name} (${NET.chainId})  ·  solc ${COMPILER_LONG}\n`);
   let failed = 0;
   for (const t of targets) {
-    try {
-      console.log(`✅ ${t.label.padEnd(22)} ${t.address}: ${await verify(t)}`);
-      await sleep(1500); // the explorer rate-limits
-      console.log(`   ${NET.explorerUrl}/address/${t.address}?tab=contract`);
-    } catch (e) {
-      failed++;
-      console.warn(`❌ ${t.label} ${t.address}: ${e.message}`);
-      console.warn(`   Verify by hand: ${NET.explorerUrl}/address/${t.address}/contract-verification`);
-      console.warn(`   Method "Solidity (Standard JSON input)", compiler ${COMPILER}: upload contracts/verify-input.json (written now).`);
-      console.warn(`   Constructor args (ABI-encoded): ${record.constructorArgs[t.address.toLowerCase()]?.args}`);
-      fs.writeFileSync('contracts/verify-input.json', JSON.stringify(solcInput({ eol: t.eol })));
+    let result = null;
+    const errors = [];
+    for (const how of [viaSourcify, viaBlockscout]) {
+      try { result = await how(t); break; } catch (e) { errors.push(e.message); }
     }
+    if (result) {
+      console.log(`✅ ${t.label.padEnd(24)} ${t.address}: ${result}`);
+      console.log(`   ${NET.explorerUrl}/address/${t.address}?tab=contract`);
+    } else {
+      failed++;
+      console.warn(`❌ ${t.label} ${t.address}: ${errors.join(' | ')}`);
+      fs.writeFileSync('contracts/verify-input.json', JSON.stringify(solcInput({ eol: t.eol })));
+      console.warn(`   By hand: https://sourcify.dev/#/verifier  (chain Ink 57073, address above, upload contracts/verify-input.json,`);
+      console.warn(`   compiler ${COMPILER_LONG}, contract ${t.file}:${t.name})`);
+    }
+    await sleep(1200);
   }
+  console.log(failed ? `\n${failed} contract(s) not verified yet; see above.` : '\nEvery contract is verified.');
   if (failed) process.exitCode = 1;
 }
 

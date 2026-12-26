@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import optionsAbi from '../abi/ElyOptions.json';
+import optionsAbi from '../abi/ChainInkOptions.json';
 import { CONTRACTS } from '../config/contracts';
-import { EQUITIES } from '../config/elysium';
+import { EQUITIES } from '../config/ink';
 import { NETWORK } from '../config/network';
 import { useAsync } from '../hooks/useAsync';
 import { useNetworkStatus, useOnchainPrices } from '../hooks/useData';
@@ -30,7 +30,7 @@ export function StatsSection() {
   const book = useAsync(() => (CONTRACTS.options ? publicClient.readContract({ address: CONTRACTS.options, abi: optionsAbi, functionName: 'offerCount' }).then(Number) : Promise.resolve(null)), [], { intervalMs: 30000 });
   const livePools = pools.data ? Object.values(pools.data).filter((p) => p.liquidity > 0n).length : null;
   const stats = [
-    { label: 'EQX stocks listed', value: EQUITIES.length, format: (n) => Math.round(n).toString() },
+    { label: 'Stocks listed', value: EQUITIES.length, format: (n) => Math.round(n).toString() },
     { label: 'Pools with live liquidity', value: livePools, format: (n) => Math.round(n).toString() },
     { label: 'Option offers written', value: book.data, format: (n) => Math.round(n).toLocaleString(), empty: CONTRACTS.options ? '--' : 'Soon' },
     { label: `${NETWORK.name} block`, value: net.data?.blockNumber, format: (n) => Math.round(n).toLocaleString() },
@@ -45,7 +45,7 @@ export function StatsSection() {
           </div>
         ))}
       </div>
-      <p className="wrap stats-note">Read live from {NETWORK.name}: the Uniswap v4 pools, the options contract and the latest block.</p>
+      <p className="wrap stats-note">Read live from {NETWORK.name}: the Uniswap pools, the options contract and the latest block.</p>
     </section>
   );
 }

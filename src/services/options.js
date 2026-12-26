@@ -1,11 +1,11 @@
 /**
- * ElyOptions client: oracle-free, physically settled, fully collateralised options on EQX stocks.
- * Strikes and premiums are USDC per ONE whole share; sizes are in shares (8-decimal EQX tokens).
+ * ChainInkOptions client: oracle-free, physically settled, fully collateralised options on wrapped xStocks.
+ * Strikes and premiums are USDG per ONE whole share; sizes are in tokens (18-decimal wrapped xStocks).
  */
 import { formatUnits, parseAbi, parseUnits } from 'viem';
-import optionsAbi from '../abi/ElyOptions.json' with { type: 'json' };
+import optionsAbi from '../abi/ChainInkOptions.json' with { type: 'json' };
 import { CONTRACTS } from '../config/contracts.js';
-import { EQUITY_BY_ADDRESS, EQUITY_BY_SYMBOL, USDC } from '../config/elysium.js';
+import { EQUITY_BY_ADDRESS, EQUITY_BY_SYMBOL, USDG } from '../config/ink.js';
 import { publicClient as defaultClient } from '../lib/chain.js';
 
 export const OPTIONS_ABI = optionsAbi;
@@ -33,14 +33,14 @@ function shape(id, o) {
     cancelled: o.cancelled,
     reclaimed: o.reclaimed,
     expiry: Number(o.expiry),
-    strike: n(o.strike, USDC.decimals),
-    premium: n(o.premium, USDC.decimals),
+    strike: n(o.strike, USDG.decimals),
+    premium: n(o.premium, USDG.decimals),
     amount: n(o.amount, dec),
     available: n(o.amount - o.sold, dec),
     sold: n(o.sold, dec),
     exercised: n(o.exercised, dec),
     outstanding: n(o.sold - o.exercised, dec),
-    collateral: n(o.collateral, o.isCall ? dec : USDC.decimals),
+    collateral: n(o.collateral, o.isCall ? dec : USDG.decimals),
     raw: o,
   };
 }
@@ -65,7 +65,7 @@ export async function loadBook({ account, limit = 100, client = defaultClient, a
     positions = offers
       .map((o, i) => ({ ...o, long: Number(formatUnits(longs[i], o.decimals)), longRaw: longs[i] }))
       .filter((o) => o.longRaw > 0n);
-    const tokens = [USDC, ...Object.values(EQUITY_BY_SYMBOL)];
+    const tokens = [USDG, ...Object.values(EQUITY_BY_SYMBOL)];
     const amounts = await client.multicall({
       contracts: tokens.map((t) => ({ address: at, abi: optionsAbi, functionName: 'credit', args: [t.address, account] })),
       allowFailure: false,
@@ -103,22 +103,22 @@ async function send({ walletClient, client, address, functionName, args, onStatu
 
 const ceilDiv = (a, b) => (a === 0n ? 0n : (a - 1n) / b + 1n);
 
-/** Collateral a writer locks: shares for a call, strike x size in USDC (rounded up) for a put. */
+/** Collateral a writer locks: shares for a call, strike x size in USDG (rounded up) for a put. */
 export function collateralFor({ symbol, isCall, strike, size }) {
   const eq = EQUITY_BY_SYMBOL[symbol];
   const amount = parseUnits(String(size), eq.decimals);
-  const strikeRaw = parseUnits(String(strike), USDC.decimals);
+  const strikeRaw = parseUnits(String(strike), USDG.decimals);
   return isCall
     ? { token: eq, raw: amount }
-    : { token: USDC, raw: ceilDiv(amount * strikeRaw, 10n ** BigInt(eq.decimals)) };
+    : { token: USDG, raw: ceilDiv(amount * strikeRaw, 10n ** BigInt(eq.decimals)) };
 }
 
 export async function writeOffer({ symbol, isCall, strike, premium, size, expiry, walletClient, client = defaultClient, address, onStatus }) {
   const at = need(addr(address));
   const eq = EQUITY_BY_SYMBOL[symbol];
   const amount = parseUnits(String(size), eq.decimals);
-  const strikeRaw = parseUnits(String(strike), USDC.decimals);
-  const premiumRaw = parseUnits(String(premium), USDC.decimals);
+  const strikeRaw = parseUnits(String(strike), USDG.decimals);
+  const premiumRaw = parseUnits(String(premium), USDG.decimals);
   if (amount <= 0n || strikeRaw <= 0n) throw new Error('Enter a size and a strike above zero.');
   const col = collateralFor({ symbol, isCall, strike, size });
   const approvalHash = await ensureAllowance({ token: col.token, amount: col.raw, walletClient, client, spender: at, onStatus });
@@ -131,7 +131,7 @@ export async function buyOffer({ offer, size, walletClient, client = defaultClie
   const amount = parseUnits(String(size), offer.decimals);
   if (amount <= 0n) throw new Error('Enter a size above zero.');
   const [due] = await client.readContract({ address: at, abi: optionsAbi, functionName: 'quotePremium', args: [BigInt(offer.id), amount] });
-  const approvalHash = due > 0n ? await ensureAllowance({ token: USDC, amount: due, walletClient, client, spender: at, onStatus }) : null;
+  const approvalHash = due > 0n ? await ensureAllowance({ token: USDG, amount: due, walletClient, client, spender: at, onStatus }) : null;
   const res = await send({ walletClient, client, address: at, functionName: 'buy', args: [BigInt(offer.id), amount, due], onStatus });
   return { ...res, approvalHash };
 }
@@ -141,8 +141,8 @@ export async function exerciseOffer({ offer, size, walletClient, client = defaul
   const amount = parseUnits(String(size), offer.decimals);
   if (amount <= 0n) throw new Error('Enter a size above zero.');
   const value = await client.readContract({ address: at, abi: optionsAbi, functionName: 'quoteExercise', args: [BigInt(offer.id), amount] });
-  // Call: holder pays the strike in USDC. Put: holder delivers the shares.
-  const pay = offer.isCall ? { token: USDC, raw: value } : { token: EQUITY_BY_ADDRESS[offer.underlying.toLowerCase()], raw: amount };
+  // Call: holder pays the strike in USDG. Put: holder delivers the shares.
+  const pay = offer.isCall ? { token: USDG, raw: value } : { token: EQUITY_BY_ADDRESS[offer.underlying.toLowerCase()], raw: amount };
   const approvalHash = await ensureAllowance({ token: pay.token, amount: pay.raw, walletClient, client, spender: at, onStatus });
   const res = await send({ walletClient, client, address: at, functionName: 'exercise', args: [BigInt(offer.id), amount], onStatus });
   return { ...res, approvalHash };

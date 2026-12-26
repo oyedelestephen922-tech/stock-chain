@@ -2,10 +2,10 @@
 pragma solidity 0.8.24;
 
 /**
- * @title ElyCallVault
- * @notice Covered-call vault for one EQX stock. Holders deposit shares of the stock; each week the
- *         keeper writes a cash-settled covered call on ElyCashOptions with the vault's shares, and the
- *         USDC premium is paid out to vault holders.
+ * @title ChainInkCallVault
+ * @notice Covered-call vault for one wrapped xStock. Holders deposit the token; each week the
+ *         keeper writes a cash-settled covered call on ChainInkCashOptions with the vault's shares, and the
+ *         USDG premium is paid out to vault holders.
  *
  * How it stays fair and safe
  *  - Epochs. Deposits and withdrawals are queued and processed between rounds (`processRound`), at a
@@ -16,7 +16,7 @@ pragma solidity 0.8.24;
  *    the strike, and the oracle price is fresh. It cannot write in-the-money calls or give options away.
  *  - No keeper needed to exit. `closeRound` and `processRound` are permissionless. If the keeper
  *    disappears, holders can still close the last round after expiry (settled or void) and withdraw.
- *  - Accounting in stock. Vault shares are a claim on the stock held. Premiums are USDC and are paid
+ *  - Accounting in stock. Vault shares are a claim on the stock held. Premiums are USDG and are paid
  *    out per share as they arrive, so the vault never needs an oracle to value itself.
  *  - The owner can change the keeper and the bounds within hard caps, and set a performance fee of at
  *    most 20% of premium. The owner cannot move deposits.
@@ -63,7 +63,7 @@ interface ICashOptions {
     function getOffer(uint256 id) external view returns (Offer memory);
 }
 
-contract ElyCallVault {
+contract ChainInkCallVault {
     // ─── ERC-20 share token ───────────────────────────────────────────────────
     string public name;
     string public symbol;
@@ -80,6 +80,7 @@ contract ElyCallVault {
     uint16 public constant MIN_OTM_FLOOR_BPS = 200;   // strikes always >= 2% above the oracle price
     uint256 public constant VIRTUAL_SHARES = 1;       // with the +1 asset below: makes share-inflation attacks unprofitable
     uint256 public constant MIN_ROUND_LEAD = 1 days;  // a round always runs at least a day
+    uint256 internal constant ACC = 1e30;             // premium accumulator precision (18-decimal stocks)
 
     IERC20 public immutable asset;
     IERC20 public immutable stable;
@@ -102,7 +103,7 @@ contract ElyCallVault {
     bool public needsProcess;       // a round closed; queues must be processed before the next one
     uint256 public activeOffer;
     uint64 public roundExpiry;
-    uint256 public lastRoundPremium;   // net USDC paid to holders by the last closed round
+    uint256 public lastRoundPremium;   // net USDG paid to holders by the last closed round
     uint256 public lastRoundStrike;
     uint256 public lastRoundWritten;
 
@@ -126,10 +127,10 @@ contract ElyCallVault {
     mapping(uint256 => uint256) public wdAssets;    // assets reserved for them
     mapping(uint256 => uint256) public accAtProcess;
 
-    // ─── USDC premium distribution ────────────────────────────────────────────
-    uint256 public accPerShare;                      // 1e18-scaled USDC per share
+    // ─── USDG premium distribution ────────────────────────────────────────────
+    uint256 public accPerShare;                      // ACC-scaled (1e30) USDG per share unit
     mapping(address => uint256) public accPaid;
-    mapping(address => uint256) public rewards;      // claimable USDC
+    mapping(address => uint256) public rewards;      // claimable USDG
 
     uint256 private _lock = 1;
 
@@ -195,7 +196,7 @@ contract ElyCallVault {
         oracle = IOracle(p.oracle);
         decimals = IERC20Meta(p.asset).decimals();
         string memory sym = IERC20Meta(p.asset).symbol();
-        name = string.concat("ElyChain Covered Call ", sym);
+        name = string.concat("ChainInk Covered Call ", sym);
         symbol = string.concat("cc", sym);
         owner = p.owner;
         keeper = p.keeper;
@@ -239,7 +240,7 @@ contract ElyCallVault {
         Request storage r = withdrawReq[msg.sender];
         if (r.amount > 0) {
             // same epoch top-up: realise premium earned by the existing escrowed shares first
-            rewards[msg.sender] += (uint256(r.amount) * (accPerShare - r.accSnap)) / 1e18;
+            rewards[msg.sender] += (uint256(r.amount) * (accPerShare - r.accSnap)) / ACC;
         }
         r.amount += uint128(shares);
         r.epoch = uint64(epoch);
@@ -249,7 +250,7 @@ contract ElyCallVault {
         emit WithdrawRequested(msg.sender, shares, epoch);
     }
 
-    /// @notice Collect processed deposits (as shares), processed withdrawals (as stock) and USDC premium.
+    /// @notice Collect processed deposits (as shares), processed withdrawals (as stock) and USDG premium.
     function claim() external nonReentrant {
         (uint256 sh, uint256 as_) = _settleProcessed(msg.sender);
         _accrue(msg.sender);
@@ -303,7 +304,7 @@ contract ElyCallVault {
         if (fee > 0) _push(address(stable), feeRecipient, fee);
         if (net > 0) {
             if (totalSupply == 0) _push(address(stable), feeRecipient, net); // nobody to pay (cannot happen with a live round)
-            else accPerShare += (net * 1e18) / totalSupply;
+            else accPerShare += (net * ACC) / totalSupply;
         }
         lastRoundPremium = net;
         roundActive = false;
@@ -354,16 +355,16 @@ contract ElyCallVault {
     }
 
     function pendingRewards(address user) external view returns (uint256) {
-        uint256 r = rewards[user] + (balanceOf[user] * (accPerShare - accPaid[user])) / 1e18;
+        uint256 r = rewards[user] + (balanceOf[user] * (accPerShare - accPaid[user])) / ACC;
         Request memory d = depositReq[user];
         if (d.amount > 0 && d.epoch < epoch) {
             uint256 sh = (uint256(d.amount) * depShares[d.epoch]) / depAssets[d.epoch];
-            r += (sh * (accPerShare - accAtProcess[d.epoch])) / 1e18;
+            r += (sh * (accPerShare - accAtProcess[d.epoch])) / ACC;
         }
         Request memory w = withdrawReq[user];
         if (w.amount > 0) {
             uint256 idx = w.epoch < epoch ? accAtProcess[w.epoch] : accPerShare;
-            r += (uint256(w.amount) * (idx - w.accSnap)) / 1e18;
+            r += (uint256(w.amount) * (idx - w.accSnap)) / ACC;
         }
         return r;
     }
@@ -444,14 +445,14 @@ contract ElyCallVault {
             delete depositReq[user];
             sharesOut = (uint256(d.amount) * depShares[d.epoch]) / depAssets[d.epoch];
             _accrue(user);
-            rewards[user] += (sharesOut * (accPerShare - accAtProcess[d.epoch])) / 1e18;
+            rewards[user] += (sharesOut * (accPerShare - accAtProcess[d.epoch])) / ACC;
             _moveNoAccrue(address(this), user, sharesOut);
         }
         Request memory w = withdrawReq[user];
         if (w.amount > 0 && w.epoch < epoch) {
             delete withdrawReq[user];
             assetsOut = (uint256(w.amount) * wdAssets[w.epoch]) / wdShares[w.epoch];
-            rewards[user] += (uint256(w.amount) * (accAtProcess[w.epoch] - w.accSnap)) / 1e18;
+            rewards[user] += (uint256(w.amount) * (accAtProcess[w.epoch] - w.accSnap)) / ACC;
             reservedAssets -= assetsOut;
             if (assetsOut > 0) _push(address(asset), user, assetsOut);
         }
@@ -462,7 +463,7 @@ contract ElyCallVault {
         uint256 a = accPerShare;
         uint256 paid = accPaid[user];
         if (a != paid) {
-            rewards[user] += (balanceOf[user] * (a - paid)) / 1e18;
+            rewards[user] += (balanceOf[user] * (a - paid)) / ACC;
             accPaid[user] = a;
         }
     }

@@ -2,16 +2,16 @@
 pragma solidity 0.8.24;
 
 /**
- * @title ElyOptions
+ * @title ChainInkOptions
  * @notice Fully collateralised, physically settled options on tokenized stocks, quoted in a stablecoin.
  *
- * Design goals (Elysium, chain 99901):
+ * Design goals (Ink, chain 57073):
  *  - No price oracle. Nothing is settled from a price feed; a holder decides to exercise and the
  *    contract swaps assets at the strike. There is no feed to be stale or manipulated.
  *  - Fully collateralised. A call locks the underlying shares; a put locks strike x amount in the
  *    stable. Every exercise is paid out of collateral already held by this contract.
- *  - Decimal-aware. Underlying decimals are read from the token when it is listed (EQX stocks use 8),
- *    the stable's decimals are read at deployment (USDC uses 6). Strikes and premiums are quoted in
+ *  - Decimal-aware. Underlying decimals are read from the token when it is listed (wrapped xStocks use 18),
+ *    the stable's decimals are read at deployment (USDG uses 6). Strikes and premiums are quoted in
  *    stable units per ONE whole share.
  *  - Users can always leave. The owner can pause new offers and purchases, list underlyings and set
  *    a capped fee. The owner cannot touch collateral and cannot block exercise, cancel, reclaim or
@@ -38,7 +38,7 @@ interface IERC20Metadata {
     function decimals() external view returns (uint8);
 }
 
-contract ElyOptions {
+contract ChainInkOptions {
     // ─── Types ────────────────────────────────────────────────────────────────
     struct Offer {
         address writer;

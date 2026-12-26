@@ -64,7 +64,7 @@
             "type": "uint32"
           }
         ],
-        "internalType": "struct ElyCallVault.Init",
+        "internalType": "struct ChainInkCallVault.Init",
         "name": "p",
         "type": "tuple"
       }

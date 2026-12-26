@@ -1,10 +1,10 @@
 import { useId } from 'react';
 
 /**
- * ElyChain mark: an angular gold "E" whose open frame reads as a chain link,
+ * ChainInk mark: an angular gold "E" whose open frame reads as a chain link,
  * with the middle bar breaking upward into a rising-market arrow.
  */
-export function LogoMark({ size = 36, animated = true, title = 'ElyChain' }) {
+export function LogoMark({ size = 36, animated = true, title = 'ChainInk' }) {
   const id = useId().replace(/:/g, '');
   return (
     <svg className={`logo-mark${animated ? ' is-animated' : ''}`} width={size} height={size} viewBox="0 0 64 64" role="img" aria-label={title}>
@@ -37,7 +37,7 @@ export function Logo({ size = 34 }) {
   return (
     <span className="logo">
       <LogoMark size={size} />
-      <span className="logo-word">Ely<span className="logo-word-accent">Chain</span></span>
+      <span className="logo-word">Chain<span className="logo-word-accent">Ink</span></span>
     </span>
   );
 }

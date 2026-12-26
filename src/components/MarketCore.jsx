@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
  * in sequence, nodes link the rosette to the chain, and ticker symbols orbit.
  * Canvas-based, DPR-capped, pauses offscreen, renders a single frame under reduced motion.
  */
-const TICKERS = ['NVDA', 'AAPL', 'TSLA', 'AMZN', 'MSFT', 'GOOGL', 'META', 'SPY'];
+const TICKERS = ['SPY', 'USDG', 'TSLA', 'INK', 'PLTR', '$CHAIN'];
 
 export function MarketCore({ reduced }) {
   const canvasRef = useRef(null);

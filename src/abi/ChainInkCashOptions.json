@@ -588,7 +588,7 @@
             "type": "uint256"
           }
         ],
-        "internalType": "struct ElyCashOptions.Offer",
+        "internalType": "struct ChainInkCashOptions.Offer",
         "name": "",
         "type": "tuple"
       }
@@ -684,7 +684,7 @@
             "type": "uint256"
           }
         ],
-        "internalType": "struct ElyCashOptions.Offer[]",
+        "internalType": "struct ChainInkCashOptions.Offer[]",
         "name": "list",
         "type": "tuple[]"
       }
@@ -734,7 +734,7 @@
     "name": "oracle",
     "outputs": [
       {
-        "internalType": "contract IElyOracle",
+        "internalType": "contract IChainInkOracle",
         "name": "",
         "type": "address"
       }

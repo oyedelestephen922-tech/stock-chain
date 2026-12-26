@@ -25,7 +25,7 @@ export default function App() {
   const motion = useMotion();
 
   useEffect(() => {
-    document.title = `ElyChain · ${TITLES[route.page] || 'Not found'}`;
+    document.title = `ChainInk · ${TITLES[route.page] || 'Not found'}`;
     if (route.anchor) {
       requestAnimationFrame(() => document.getElementById(route.anchor)?.scrollIntoView({ behavior: motion.reduced ? 'auto' : 'smooth' }));
     } else {

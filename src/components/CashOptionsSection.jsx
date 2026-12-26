@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CONTRACTS } from '../config/contracts';
-import { EQUITIES, EQUITY_BY_SYMBOL } from '../config/elysium';
+import { EQUITIES, EQUITY_BY_SYMBOL } from '../config/ink';
 import { NETWORK, explorerAddressUrl, explorerTxUrl } from '../config/network';
 import { useWallet } from '../hooks/useWallet';
 import { txError, walletClientFor } from '../lib/chain';
@@ -16,7 +16,7 @@ const roundStrike = (p) => (p >= 200 ? Math.round(p / 5) * 5 : p >= 50 ? Math.ro
 export function CashOptionsSection() {
   const wallet = useWallet();
   const [tab, setTab] = useState('buy');
-  const [symbol, setSymbol] = useState('NVDA');
+  const [symbol, setSymbol] = useState('SPY');
   const [isCall, setIsCall] = useState(true);
   const [book, setBook] = useState({ offers: [], positions: [], credits: [], feeBps: null, paused: null, oracle: {} });
   const [err, setErr] = useState(null);
@@ -50,7 +50,7 @@ export function CashOptionsSection() {
     <div className="opt">
       <header className="opt-head panel">
         <div>
-          <p className="eyebrow">ElyCashOptions · {NETWORK.name}</p>
+          <p className="eyebrow">ChainInkCashOptions · {NETWORK.name}</p>
           <h2 className="opt-title">Cash-settled weekly options</h2>
           <p className="dim">Expire Fridays 21:00 UTC. Settled automatically from the keeper’s oracle price, checked against the Uniswap pool. In-the-money holders are paid the difference; nobody has to exercise.</p>
         </div>
@@ -92,7 +92,7 @@ export function CashOptionsSection() {
         <h3>How cash settlement works</h3>
         <div className="opt-explain-grid">
           <div><h4>Call</h4><p>The writer locks the shares. At expiry, if the settlement price S is above the strike K, each option pays (S − K) / S shares, the in-the-money value paid in the stock. The writer keeps the rest and the premium.</p></div>
-          <div><h4>Put</h4><p>The writer locks strike × size in USDC. If S is below K, each option pays K − S in USDC. The writer gets back the rest and the premium.</p></div>
+          <div><h4>Put</h4><p>The writer locks strike × size in USDG. If S is below K, each option pays K − S in USDG. The writer gets back the rest and the premium.</p></div>
           <div><h4>If the price never comes</h4><p>The keeper has 72 hours after expiry to record S, within 10% of the live pool price. If it doesn’t, the week is void: buyers get their premium back and writers get all their collateral back.</p></div>
         </div>
       </section>
@@ -143,8 +143,8 @@ function CashWrite({ symbol, isCall, spot, busy, run, paused, feeBps }) {
     <div className="opt-write">
       <div className="panel opt-form">
         <div className="field">
-          <span className="field-label">Strike (USDC per share){spot ? ` · oracle ${fmtUsd(spot)}` : ''}</span>
-          <div className="field-amount"><input inputMode="decimal" placeholder="0.00" value={strike} onChange={(e) => setStrike(e.target.value.replace(/[^0-9.]/g, ''))} /><span>USDC</span></div>
+          <span className="field-label">Strike (USDG per share){spot ? ` · oracle ${fmtUsd(spot)}` : ''}</span>
+          <div className="field-amount"><input inputMode="decimal" placeholder="0.00" value={strike} onChange={(e) => setStrike(e.target.value.replace(/[^0-9.]/g, ''))} /><span>USDG</span></div>
           {spot && <div className="seg seg-sm opt-steps" role="group" aria-label="Strike presets">{[-10, -5, 0, 5, 10].map((pct) => <button key={pct} onClick={() => setStrike(String(roundStrike(spot * (1 + pct / 100))))}>{pct === 0 ? 'At price' : `${pct > 0 ? '+' : ''}${pct}%`}</button>)}</div>}
         </div>
         <label className="field"><span className="field-label">Expiry (Fridays 21:00 UTC, after the US close)</span>
@@ -152,7 +152,7 @@ function CashWrite({ symbol, isCall, spot, busy, run, paused, feeBps }) {
         </label>
         <div className="opt-two">
           <label className="field"><span className="field-label">Size (shares)</span><div className="field-amount"><input inputMode="decimal" placeholder="0.0" value={size} onChange={(e) => setSize(e.target.value.replace(/[^0-9.]/g, ''))} /><span>{stock.ticker}</span></div></label>
-          <label className="field"><span className="field-label">Premium per share</span><div className="field-amount"><input inputMode="decimal" placeholder="0.00" value={premium} onChange={(e) => setPremium(e.target.value.replace(/[^0-9.]/g, ''))} /><span>USDC</span></div></label>
+          <label className="field"><span className="field-label">Premium per share</span><div className="field-amount"><input inputMode="decimal" placeholder="0.00" value={premium} onChange={(e) => setPremium(e.target.value.replace(/[^0-9.]/g, ''))} /><span>USDG</span></div></label>
         </div>
         <button className="btn btn-gold btn-block btn-lg" disabled={paused || !valid || Boolean(busy)} onClick={() => run('cw', (wc, st) => writeCash({ symbol, isCall, strike, premium, size, expiry, walletClient: wc, onStatus: st }), `Offer written: ${size} ${symbol} cash-settled ${isCall ? 'call' : 'put'} at ${fmtUsd(s)}.`)}>
           {busy?.key === 'cw' ? busy.status : paused ? 'New offers are paused' : `Write cash-settled ${isCall ? 'call' : 'put'}`}
@@ -161,9 +161,9 @@ function CashWrite({ symbol, isCall, spot, busy, run, paused, feeBps }) {
       <div className="panel">
         <h3 className="opt-sub">What you are agreeing to</h3>
         <div className="quote">
-          <div><span>You lock now</span><strong className="tabular">{valid ? (isCall ? `${fmtNum(n, 6)} ${stock.ticker}` : `${fmtUsd(n * s)} USDC`) : '--'}</strong></div>
+          <div><span>You lock now</span><strong className="tabular">{valid ? (isCall ? `${fmtNum(n, 6)} ${stock.ticker}` : `${fmtUsd(n * s)} USDG`) : '--'}</strong></div>
           <div><span>You earn if fully sold</span><strong className="tabular txt-up">{valid ? fmtUsd(n * p * (1 - (feeBps || 0) / 10_000)) : '--'}</strong></div>
-          <div><span>Paid at settlement</span><span>{valid ? (isCall ? `(S − ${fmtUsd(s)}) / S shares each, if S > strike` : `${fmtUsd(s)} − S USDC each, if S < strike`) : '--'}</span></div>
+          <div><span>Paid at settlement</span><span>{valid ? (isCall ? `(S − ${fmtUsd(s)}) / S shares each, if S > strike` : `${fmtUsd(s)} − S USDG each, if S < strike`) : '--'}</span></div>
           <div><span>Premium</span><span>Held until expiry, then credited to you</span></div>
         </div>
         <p className="note">Unsold size can be cancelled any time. If the week is void (no settlement price within 72 hours), you get all your collateral back and the buyers get their premium back.</p>
