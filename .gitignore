@@ -2,7 +2,9 @@ node_modules
 dist
 dist-single
 .env
-.env.local
+.env.*
+!.env.example
+*.env
 contracts/out
 /cache
 /lib

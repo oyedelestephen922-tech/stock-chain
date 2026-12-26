@@ -8,7 +8,12 @@
 //   first, so nothing is lost. Use --force to replace keys that are already Ink wallets.
 // - After this: send a little ETH on Ink to both addresses, then run npm run deploy:all.
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+
+const gitIgnores = (file) => {
+  try { execFileSync('git', ['check-ignore', '-q', file]); return true; } catch { return false; }
+};
 
 const ENV = '.env';
 const force = process.argv.includes('--force');
@@ -24,7 +29,12 @@ if (get('WALLETS_CHAIN') === 'ink' && get('DEPLOYER_PRIVATE_KEY') && !force) {
 }
 
 if (fs.existsSync(ENV) && (get('DEPLOYER_PRIVATE_KEY') || get('KEEPER_PRIVATE_KEY'))) {
+  // Named .env.* so .gitignore keeps it off GitHub; the check below refuses to continue if it would not be ignored.
   const backup = fs.existsSync('.env.elysium-backup') ? `.env.backup-${Date.now()}` : '.env.elysium-backup';
+  if (!gitIgnores(backup) || !gitIgnores(ENV)) {
+    console.error(`Refusing to continue: .gitignore does not cover ${backup} or .env, so a commit could upload private keys.`);
+    process.exit(1);
+  }
   fs.copyFileSync(ENV, backup);
   console.log(`Saved your old .env (with the old wallets) as ${backup}. Keep it private; never commit it.`);
 }
