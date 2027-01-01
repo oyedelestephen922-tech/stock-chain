@@ -24,7 +24,11 @@ contract ChainInkAirdropTest is Test {
 
     function setUp() public {
         tok = new ATok();
-        ad = new ChainInkAirdrop(address(tok), owner);
+        ad = new ChainInkAirdrop(owner);
+        vm.prank(owner); vm.expectRevert(ChainInkAirdrop.NotReady.selector); ad.createRound(bytes32(uint256(1)), 1, uint64(block.timestamp + 2 days));
+        vm.prank(makeAddr("x")); vm.expectRevert(ChainInkAirdrop.NotOwner.selector); ad.setToken(address(tok));
+        vm.prank(owner); ad.setToken(address(tok));
+        vm.prank(owner); vm.expectRevert(ChainInkAirdrop.AlreadySet.selector); ad.setToken(address(this));
         for (uint256 i; i < 4; i++) users[i] = makeAddr(string.concat("u", vm.toString(i)));
         tok.mint(owner, 10_000e18);
         vm.prank(owner); tok.approve(address(ad), type(uint256).max);

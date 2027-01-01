@@ -8,7 +8,7 @@ const PILLARS = [
   { title: 'No middleman for spot', body: 'Trades go straight to Uniswap’s own v3 contracts. No ChainInk contract touches your funds.' },
   { title: 'Verified source', body: 'ChainInkOptions is published and verified on the explorer, with its tests in the repository.' },
   { title: 'Pool-checked oracle', body: 'Keeper prices are rejected on-chain if they stray more than 10% from the live Uniswap pool. If no price arrives, options void and everyone is refunded.' },
-  { title: 'Fees burn $CHAIN', body: 'Options and vault fees are capped in code and go to a buyback contract that can only spend them buying and burning $CHAIN.' },
+  { title: 'Fees go to stakers and the burn', body: 'Options and vault fees are capped in code. Half is streamed to stakers in USDG, half goes to a buyback contract that can only spend it buying and burning the ChainInk token.' },
   { title: 'Exact approvals', body: 'You approve exactly what each action needs. Never unlimited.' },
 ]
 

@@ -28,7 +28,7 @@ export const UNISWAP = {
   v3Factory: '0x640887A9ba3A9C53Ed27D0F7e8246A4F933f3424',
   quoterV2: '0x96b572D2d880cf2Fa2563651BD23ADE6f5516652',
   swapRouter02: '0x177778F19E89dD1012BdBe603F144088A95C4B53',
-  // v4 + Universal Router: used by the $CHAIN buyback when $CHAIN trades on a v4 pool
+  // v4 + Universal Router: used by the token buyback when the token trades on a v4 pool
   poolManager: '0x360e68faccca8ca495c1b759fd9eee466db9fb32',
   stateView: '0x76fd297e2d437cd7f76d50f01afe6160f86e9990',
   v4Quoter: '0x8928074CA1b241D8Ec02815881c1Af11E8bC5219',
@@ -59,7 +59,7 @@ export const EQUITIES = [
 export const EQUITY_BY_SYMBOL = Object.fromEntries(EQUITIES.map((e) => [e.symbol, e]));
 export const EQUITY_BY_ADDRESS = Object.fromEntries(EQUITIES.map((e) => [e.address.toLowerCase(), e]));
 
-// The project token on Ink, launched 2026-12-26 on hookit.fun (checked on-chain: CHAININK, 18 decimals,
-// 1,000,000,000 supply, Uniswap v4 pool against ETH). While `address` is empty the site shows a "coming soon"
-// notice linking to the launchpad. At launch set `address` (and call setChainV3/V4 on ChainBuyback).
-export const CHAIN_TOKEN = { symbol: 'CHAININK', address: '0x164639422b0Ad96418a84BCFB554A42AE7F33698', launchpad: 'https://www.hookit.fun', launchpadName: 'hookit.fun' };
+// The ChainInk token. Not launched yet: set `symbol` and `address` here after launch, and set it once on
+// ChainInkStaking (setStakeToken), ChainInkAirdrop (setToken) and ChainBuyback (setChainV3/V4).
+// While `address` is empty the site shows no token address anywhere.
+export const CHAIN_TOKEN = { symbol: '', address: '', launchpad: '', launchpadName: '' };

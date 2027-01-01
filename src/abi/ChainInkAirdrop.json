@@ -3,11 +3,6 @@
     "inputs": [
       {
         "internalType": "address",
-        "name": "token_",
-        "type": "address"
-      },
-      {
-        "internalType": "address",
         "name": "owner_",
         "type": "address"
       }
@@ -23,6 +18,11 @@
   {
     "inputs": [],
     "name": "AlreadyReclaimed",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "AlreadySet",
     "type": "error"
   },
   {
@@ -43,6 +43,11 @@
   {
     "inputs": [],
     "name": "NotOwner",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "NotReady",
     "type": "error"
   },
   {
@@ -182,6 +187,19 @@
       }
     ],
     "name": "RoundCreated",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "token",
+        "type": "address"
+      }
+    ],
+    "name": "TokenSet",
     "type": "event"
   },
   {
@@ -463,6 +481,19 @@
       }
     ],
     "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "token_",
+        "type": "address"
+      }
+    ],
+    "name": "setToken",
+    "outputs": [],
+    "stateMutability": "nonpayable",
     "type": "function"
   },
   {

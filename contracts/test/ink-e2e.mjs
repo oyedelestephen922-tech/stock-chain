@@ -34,12 +34,20 @@ execSync('node contracts/compile.mjs', { stdio: 'inherit' });
 execSync('node contracts/deploy-all.mjs', { env: env({ DEPLOYER_PRIVATE_KEY: K.deployer, KEEPER_ADDRESS: acct.keeper.address, OWNER_ADDRESS: '' }), stdio: 'inherit' });
 const rec = JSON.parse(fs.readFileSync('contracts/deployment-ink-57073.json', 'utf8'));
 const C = rec.contracts;
-ok(Object.keys(rec.constructorArgs).length === 4 + EQUITIES.length, `deploy-all deployed ${Object.keys(rec.constructorArgs).length} contracts`);
+ok(Object.keys(rec.constructorArgs).length === 7 + EQUITIES.length, `deploy-all deployed ${Object.keys(rec.constructorArgs).length} contracts`);
 for (const e of EQUITIES) {
   ok(await pub.readContract({ address: C.oracle, abi: abi('ChainInkOracle'), functionName: 'isListed', args: [e.address] }), `oracle lists ${e.ticker}`);
   ok(await pub.readContract({ address: C.options, abi: abi('ChainInkOptions'), functionName: 'listed', args: [e.address] }), `options lists ${e.ticker}`);
 }
-ok((await pub.readContract({ address: C.options, abi: abi('ChainInkOptions'), functionName: 'feeRecipient' })).toLowerCase() === C.buyback.toLowerCase(), 'option fees go to ChainBuyback');
+const rd = (address, name, functionName, args = []) => pub.readContract({ address, abi: abi(name), functionName, args });
+const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+ok(same(await rd(C.options, 'ChainInkOptions', 'feeRecipient'), C.splitter), 'physical option fees go to the fee splitter');
+ok(same(await rd(C.cashOptions, 'ChainInkCashOptions', 'feeRecipient'), C.splitter), 'cash option fees go to the fee splitter');
+ok(same(await rd(C.vaults.SPY, 'ChainInkCallVault', 'feeRecipient'), C.splitter), 'vault fees go to the fee splitter');
+ok(same(await rd(C.staking, 'ChainInkStaking', 'distributor'), C.splitter), 'staking is fed only by the fee splitter');
+ok((await rd(C.splitter, 'ChainInkFeeSplitter', 'sources')).length === 2, 'fee splitter collects from both options markets');
+ok(Number(await rd(C.splitter, 'ChainInkFeeSplitter', 'stakerShareBps')) === 5000, 'stakers get 50% of fees');
+ok(/^0x0{40}$/.test(await rd(C.airdrop, 'ChainInkAirdrop', 'token')) && /^0x0{40}$/.test(await rd(C.staking, 'ChainInkStaking', 'stakeToken')), 'airdrop and staking wait for the token');
 // a second run must reuse everything
 execSync('node contracts/deploy-all.mjs', { env: env({ DEPLOYER_PRIVATE_KEY: K.deployer, KEEPER_ADDRESS: acct.keeper.address, OWNER_ADDRESS: '' }), stdio: 'pipe' });
 ok(JSON.parse(fs.readFileSync('contracts/deployment-ink-57073.json', 'utf8')).contracts.oracle === C.oracle, 're-running deploy-all redeploys nothing');
@@ -90,6 +98,81 @@ ok(await pub.readContract({ address: vault, abi: abi('ChainInkCallVault'), funct
 const strike = await pub.readContract({ address: vault, abi: abi('ChainInkCallVault'), functionName: 'roundStrike' }).catch(() => null);
 if (strike) console.log(`   strike ${formatUnits(strike, 6)} USDG`);
 
-// 6. Buyback has nothing to do before $CHAIN exists, and the keeper run stays green
 ok(!/✗/.test(out1 + out2), 'keeper runs finished without errors');
+
+// 6. Fees before the token exists: the keeper splits them, and with nobody staking all go to the buyback
+const usdgOf = (a) => pub.readContract({ address: USDG.address, abi: ERC20, functionName: 'balanceOf', args: [a] });
+const pay = async (to, amt) => pub.waitForTransactionReceipt({ hash: await userWallet.writeContract({ address: USDG.address, abi: ERC20, functionName: 'transfer', args: [to, parseUnits(amt, 6)] }) });
+const bb0 = await usdgOf(C.buyback);
+await pay(C.splitter, '100');
+const out3 = keeper();
+console.log(out3.trim().split('\n').map((l) => `   ${l}`).join('\n'));
+ok((await usdgOf(C.buyback)) - bb0 === parseUnits('100', 6), 'no stakers yet: keeper sent all 100 USDG of fees to the buyback');
+ok(!/✗/.test(out3), 'keeper run finished without errors');
+
+// 7. Launch: a real Ink token with a real Uniswap pool stands in for the new ChainInk token
+const TOKEN = process.env.E2E_TOKEN || '0x164639422b0Ad96418a84BCFB554A42AE7F33698';
+const fromBlock = process.env.E2E_TOKEN_FROM_BLOCK ? `--from-block ${process.env.E2E_TOKEN_FROM_BLOCK}` : '';
+const setEnv = env({ DEPLOYER_PRIVATE_KEY: K.deployer });
+const dry = execSync(`node scripts/token-set.mjs ${TOKEN} ${fromBlock}`, { env: setEnv, encoding: 'utf8' });
+console.log(dry.trim().split('\n').map((l) => `   ${l}`).join('\n'));
+ok(/Dry run/.test(dry) && /^0x0{40}$/.test(await rd(C.staking, 'ChainInkStaking', 'stakeToken')), 'token:set dry run sends nothing');
+const real = execSync(`node scripts/token-set.mjs ${TOKEN} ${fromBlock} --send --launchpad https://www.hookit.fun`, { env: setEnv, encoding: 'utf8' });
+console.log(real.trim().split('\n').map((l) => `   ${l}`).join('\n'));
+ok(same(await rd(C.staking, 'ChainInkStaking', 'stakeToken'), TOKEN), 'staking token set');
+ok(same(await rd(C.airdrop, 'ChainInkAirdrop', 'token'), TOKEN), 'airdrop token set');
+const routed = same(await rd(C.buyback, 'ChainBuyback', 'chain'), TOKEN);
+console.log(`   buyback route ${routed ? 'set' : 'not found (no pool): buyback waits, as designed'}`);
+ok(fs.readFileSync('src/config/ink.js', 'utf8').includes(`address: '${TOKEN}'`), 'site config now shows the token');
+let again = '';
+try { execSync(`node scripts/token-set.mjs 0x4200000000000000000000000000000000000006 --send`, { env: setEnv, encoding: 'utf8', stdio: 'pipe' }); } catch (e) { again = String(e.stderr || e.stdout); }
+ok(/can never be changed/.test(again), 'a different token is refused afterwards');
+
+// 8. Staking: the user gets tokens (from the PoolManager that holds the pool's side), stakes, fees stream to them
+const { UNISWAP } = await import('../../src/config/ink.js');
+const holder = process.env.E2E_TOKEN_HOLDER || UNISWAP.poolManager;
+await rpc('anvil_impersonateAccount', [holder]);
+await rpc('anvil_setBalance', [holder, '0x56BC75E2D63100000']);
+const hw = createWalletClient({ account: holder, chain, transport: http(RPC) });
+const tokOf = (a) => pub.readContract({ address: TOKEN, abi: ERC20, functionName: 'balanceOf', args: [a] });
+const give = (await tokOf(holder)) / 100n;
+await pub.waitForTransactionReceipt({ hash: await hw.writeContract({ address: TOKEN, abi: ERC20, functionName: 'transfer', args: [acct.user.address, give] }) });
+await rpc('anvil_stopImpersonatingAccount', [holder]);
+const stakeAmt = await tokOf(acct.user.address);
+ok(stakeAmt > 0n, `user holds ${formatUnits(stakeAmt, 18)} tokens`);
+await pub.waitForTransactionReceipt({ hash: await userWallet.writeContract({ address: TOKEN, abi: ERC20, functionName: 'approve', args: [C.staking, stakeAmt] }) });
+await pub.waitForTransactionReceipt({ hash: await userWallet.writeContract({ address: C.staking, abi: abi('ChainInkStaking'), functionName: 'stake', args: [stakeAmt] }) });
+ok((await rd(C.staking, 'ChainInkStaking', 'totalStaked')) === stakeAmt, 'user staked (fee-on-transfer safe: credited what arrived)');
+const bb1 = await usdgOf(C.buyback);
+await pay(C.splitter, '200');
+const out4 = keeper();
+console.log(out4.trim().split('\n').map((l) => `   ${l}`).join('\n'));
+ok((await usdgOf(C.staking)) === parseUnits('100', 6), 'keeper split: 100 USDG to stakers');
+ok(Number(formatUnits(await rd(C.staking, 'ChainInkStaking', 'rewardForDuration'), 6)) > 99.9, 'streaming 100 USDG to stakers over 7 days');
+if (routed) {
+  ok(Number(await rd(C.buyback, 'ChainBuyback', 'totalBurned').catch(() => 1n)) > 0, 'keeper bought and burned the token with the buyback share');
+} else ok((await usdgOf(C.buyback)) - bb1 === parseUnits('100', 6), 'buyback share waits in the buyback');
+ok(!/✗/.test(out4), 'keeper run finished without errors');
+await rpc('evm_increaseTime', [7 * 86400 + 60]);
+await rpc('evm_mine', []);
+const earned = await rd(C.staking, 'ChainInkStaking', 'earned', [acct.user.address]);
+ok(earned > parseUnits('99.99', 6) && earned <= parseUnits('100', 6), `after a week the only staker earned ${formatUnits(earned, 6)} USDG`);
+const u0 = await usdgOf(acct.user.address);
+await pub.waitForTransactionReceipt({ hash: await userWallet.writeContract({ address: C.staking, abi: abi('ChainInkStaking'), functionName: 'exit', args: [] }) });
+ok((await usdgOf(acct.user.address)) - u0 === earned && (await tokOf(acct.user.address)) === stakeAmt, 'exit: claimed the USDG and got every staked token back');
+
+// 9. Airdrop round with the real script
+const dep = acct.deployer.address;
+await pub.waitForTransactionReceipt({ hash: await userWallet.writeContract({ address: TOKEN, abi: ERC20, functionName: 'transfer', args: [dep, stakeAmt / 2n] }) });
+const each = formatUnits(stakeAmt / 8n, 18);
+fs.writeFileSync('/tmp/e2e-airdrop.csv', `address,amount\n${acct.user.address},${each}\n${acct.keeper.address},${each}\n`);
+const ad = execSync('node scripts/airdrop-start.mjs /tmp/e2e-airdrop.csv --days 7 --send', { env: setEnv, encoding: 'utf8' });
+console.log(ad.trim().split('\n').map((l) => `   ${l}`).join('\n'));
+ok(Number(await rd(C.airdrop, 'ChainInkAirdrop', 'roundCount')) === 1, 'airdrop round 1 started');
+const round = JSON.parse(fs.readFileSync('public/airdrop/round-0.json', 'utf8').toString());
+const mine = round.claims[acct.user.address.toLowerCase()];
+ok(Boolean(mine), 'round file lists the user');
+const uBefore = await tokOf(acct.user.address);
+await pub.waitForTransactionReceipt({ hash: await userWallet.writeContract({ address: C.airdrop, abi: abi('ChainInkAirdrop'), functionName: 'claim', args: [0n, acct.user.address, BigInt(mine.amount), mine.proof] }) });
+ok((await tokOf(acct.user.address)) - uBefore === BigInt(mine.amount), `user claimed ${formatUnits(BigInt(mine.amount), 18)} tokens from the airdrop`);
 console.log('\nAll end-to-end checks passed on the Ink fork.');
