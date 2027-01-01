@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import { createPublicClient, createWalletClient, encodePacked, formatUnits, getAddress, http, isAddress, parseAbi, parseAbiItem, parseUnits } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { loadEnv, getNetwork, recordPath } from '../contracts/ink.config.mjs';
-import { USDG, UNISWAP, WETH } from '../src/config/ink.js';
+import { USDG, UNISWAP, V4_BRIDGES, WETH } from '../src/config/ink.js';
 
 const fail = (m) => { console.error(`\nERROR: ${m}`); process.exit(1); };
 const ZERO = '0x0000000000000000000000000000000000000000';
@@ -115,6 +115,10 @@ export async function findRoutes(pub, token, { fromBlock, toBlock } = {}) {
       for (const f of V3_FEES) jobs.push(v3v4(`v3 USDG→WETH ${f / 1e4}% + v4 ETH→token ${tag}`, encodePacked(['address', 'uint24', 'address'], [USDG.address, f, WETH.address]), [hop]));
     }
     if (other.toLowerCase() === USDG.address.toLowerCase()) { jobs.push(v4(`v4 USDG→token ${tag}`, [hop])); continue; }
+    // USDG → the pool's other side through the known deep v4 paths (config V4_BRIDGES), then the token's pool.
+    for (const br of V4_BRIDGES) {
+      if (br.to.toLowerCase() === other.toLowerCase() && br.hops.length < 3) jobs.push(v4(`v4 USDG→${br.label}→token ${tag}`, [...br.hops, hop]));
+    }
     // USDG → the pool's other side (ETH or a token) on a plain v4 pool, then into the token's pool.
     for (const [fee, tickSpacing] of V4_STD) {
       jobs.push(v4(`v4 USDG→${other === ZERO ? 'ETH' : other.slice(0, 8)} ${fee / 1e4}% → token ${tag}`,

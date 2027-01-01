@@ -323,4 +323,27 @@ contract InkForkTest is Test {
         vm.expectRevert(ChainBuyback.BadParam.selector);
         (bool ok,) = address(bb).call{value: 1}(""); ok; // only WETH may send ETH
     }
+
+    /// The route token:set picks on Ink today: USDG -> USDC (v4, hooked dynamic fee) -> ETH (v4 0.035%)
+    /// -> a real hookit.fun token (v4 with the launchpad hook). All real pools, all through the Universal Router.
+    function testBuybackV4RealThreeHopViaUsdc() public {
+        address usdc = 0x2D270e6886d130D724215A266106e6832161EAEd;
+        deal(USDG, address(bb), 300e6);
+        IV4Quoter.PathKey[] memory path = new IV4Quoter.PathKey[](3);
+        path[0] = IV4Quoter.PathKey(usdc, 0x800000, 1, 0xe449E013004DB4a5681E9622ca10c5Ba0eA610cc, "");
+        path[1] = IV4Quoter.PathKey(address(0), 350, 5, address(0), "");
+        path[2] = IV4Quoter.PathKey(LAUNCH_TOKEN, 0, 60, LAUNCH_HOOK, "");
+        vm.prank(owner); bb.setChainV4(LAUNCH_TOKEN, path);
+        uint256 q = bb.quote(50e6);
+        emit log_named_decimal_uint("tokens quoted for 50 USDG via USDC and ETH", q, 18);
+        uint256 supply = IERC20F(LAUNCH_TOKEN).totalSupply();
+        uint256 dead = IERC20F(LAUNCH_TOKEN).balanceOf(0x000000000000000000000000000000000000dEaD);
+        vm.prank(keeper); uint256 got = bb.buyAndBurn(50e6, (q * 99) / 100);
+        assertEq(got, q, "the router delivers exactly the quote");
+        uint256 burned = (supply - IERC20F(LAUNCH_TOKEN).totalSupply()) + (IERC20F(LAUNCH_TOKEN).balanceOf(0x000000000000000000000000000000000000dEaD) - dead);
+        assertEq(burned, got, "every token bought is burned");
+        assertEq(IERC20F(usdc).balanceOf(address(bb)), 0, "no USDC left behind");
+        assertEq(address(bb).balance, 0, "no ETH left behind");
+        assertEq(IERC20F(USDG).balanceOf(address(bb)), 250e6);
+    }
 }

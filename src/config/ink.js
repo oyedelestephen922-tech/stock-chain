@@ -36,6 +36,20 @@ export const UNISWAP = {
   permit2: '0x000000000022D473030F116dDEE9F6B43aC78BA3',
 };
 
+// Deep Uniswap v4 paths out of USDG, for the token buyback (read from the pools' Initialize events on
+// 2027-01-01). Launchpad tokens usually trade against native ETH on v4, and on Ink USDG only reaches ETH in
+// depth through USDC: USDG/USDC (~$99k, dynamic fee, hook) then ETH/USDC 0.035% (~$36k). The thin
+// USDG/WETH v3 pool is not used. scripts/token-set.mjs tries each path in front of the token's own pool.
+const USDC_INK = '0x2D270e6886d130D724215A266106e6832161EAEd';
+const NATIVE = '0x0000000000000000000000000000000000000000';
+export const V4_BRIDGES = [
+  { to: USDC_INK, label: 'USDC', hops: [{ intermediateCurrency: USDC_INK, fee: 0x800000, tickSpacing: 1, hooks: '0xe449E013004DB4a5681E9622ca10c5Ba0eA610cc', hookData: '0x' }] },
+  { to: NATIVE, label: 'USDC→ETH', hops: [
+    { intermediateCurrency: USDC_INK, fee: 0x800000, tickSpacing: 1, hooks: '0xe449E013004DB4a5681E9622ca10c5Ba0eA610cc', hookData: '0x' },
+    { intermediateCurrency: NATIVE, fee: 350, tickSpacing: 5, hooks: NATIVE, hookData: '0x' },
+  ] },
+];
+
 export const POOL_FEE = 500; // 0.05% tier, used by every listed pool
 
 const eq = (symbol, name, address, underlying, pool, color, sector) => ({
