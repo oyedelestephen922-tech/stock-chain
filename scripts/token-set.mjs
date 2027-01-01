@@ -71,12 +71,18 @@ export async function findRoutes(pub, token, { fromBlock } = {}) {
   const latest = await pub.getBlockNumber();
   const start = fromBlock != null ? BigInt(fromBlock) : (latest > 50_000n ? latest - 50_000n : 0n);
   const keys = [];
+  const getLogs = async (fromBlock, toBlock) => {
+    for (let i = 0; ; i++) {
+      try { return await pub.getLogs({ address: UNISWAP.poolManager, event: INIT, fromBlock, toBlock }); } catch (e) {
+        if (i >= 4) throw e;
+        await new Promise((r) => setTimeout(r, 1000 * (i + 1)));
+      }
+    }
+  };
+  const t = token.toLowerCase();
   for (let b = start; b <= latest; b += 1000n) {
     const to = b + 999n > latest ? latest : b + 999n;
-    for (const args of [{ currency1: token }, { currency0: token }]) {
-      const logs = await pub.getLogs({ address: UNISWAP.poolManager, event: INIT, args, fromBlock: b, toBlock: to });
-      for (const l of logs) keys.push(l.args);
-    }
+    for (const l of await getLogs(b, to)) if (l.args.currency0.toLowerCase() === t || l.args.currency1.toLowerCase() === t) keys.push(l.args);
   }
   for (const k of keys) {
     const other = k.currency0.toLowerCase() === token.toLowerCase() ? k.currency1 : k.currency0;
