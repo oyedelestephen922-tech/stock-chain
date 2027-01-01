@@ -10,7 +10,7 @@
 //
 // Options:
 //   --launchpad <url>     link shown next to the address on the site (e.g. https://www.hookit.fun)
-//   --from-block <n>      where to start looking for the token's Uniswap v4 pool (default: last 50,000 blocks)
+//   --from-block <n>      where to start looking for the token's Uniswap v4 pool (default: the token's creation block)
 //
 // The buyback needs a Uniswap pool to buy from. If the token is still on a launchpad bonding curve
 // there is none yet: staking and the airdrop are set, and you run this again once it has a pool.
@@ -42,6 +42,18 @@ const INIT = parseAbiItem('event Initialize(bytes32 indexed id, address indexed 
 const V3_FEES = [100, 500, 3000, 10000];
 const V4_STD = [[100, 1], [500, 10], [3000, 60], [10000, 200]];
 
+/** The block the token contract was created in (launchpads create the token's pool in it or later). */
+async function deployBlock(pub, token, latest) {
+  let lo = 0n, hi = latest;
+  while (hi - lo > 1n) {
+    const mid = (lo + hi) / 2n;
+    const code = await pub.getCode({ address: token, blockNumber: mid }).catch(() => null);
+    if (code === null) return latest > 50_000n ? latest - 50_000n : 0n; // RPC without history: last ~14 hours
+    if (code && code !== '0x') hi = mid; else lo = mid;
+  }
+  return hi;
+}
+
 /** Every Uniswap route from USDG to `token` that quotes, best first. */
 export async function findRoutes(pub, token, { fromBlock } = {}) {
   const probe = parseUnits('10', USDG.decimals);
@@ -69,7 +81,7 @@ export async function findRoutes(pub, token, { fromBlock } = {}) {
   // Uniswap v4: launchpads usually pair the token with native ETH, often with a hook, so read the
   // pool's key from the PoolManager's Initialize event instead of guessing it.
   const latest = await pub.getBlockNumber();
-  const start = fromBlock != null ? BigInt(fromBlock) : (latest > 50_000n ? latest - 50_000n : 0n);
+  const start = fromBlock != null ? BigInt(fromBlock) : await deployBlock(pub, token, latest);
   const keys = [];
   const getLogs = async (fromBlock, toBlock) => {
     for (let i = 0; ; i++) {
