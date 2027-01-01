@@ -15,6 +15,7 @@ import {ChainBuyback, IV4Quoter} from "../../ChainBuyback.sol";
 
 interface IERC20F {
     function balanceOf(address) external view returns (uint256);
+    function totalSupply() external view returns (uint256);
     function approve(address, uint256) external returns (bool);
     function transfer(address, uint256) external returns (bool);
     function decimals() external view returns (uint8);
@@ -89,6 +90,10 @@ contract InkForkTest is Test {
     address constant V4_QUOTER = 0x8928074CA1b241D8Ec02815881c1Af11E8bC5219;
     address constant PERMIT2 = 0x000000000022D473030F116dDEE9F6B43aC78BA3;
     address constant POOL_MANAGER = 0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32;
+    address constant WETH = 0x4200000000000000000000000000000000000006;
+    // A real hookit.fun launch on Ink: v4 pool against native ETH with the launchpad's hook.
+    address constant LAUNCH_TOKEN = 0x164639422b0Ad96418a84BCFB554A42AE7F33698;
+    address constant LAUNCH_HOOK = 0xCc3481b6Dbae518fb710447F8b0c6E67302F3ffF;
 
     address constant WSPYX = 0xE7E553Cd128F0011777323A0b44a7b96EA1CB540;
     address constant WTSLAX = 0xc3FdBe3A68EE5dE461D30415a8165cf9Aefe1171;
@@ -107,7 +112,7 @@ contract InkForkTest is Test {
         require(block.chainid == 57073, "run with --fork-url https://rpc-gel.inkonchain.com");
         bb = new ChainBuyback(ChainBuyback.Init({
             usdc: USDG, permit2: PERMIT2, router: UR, quoter: V4_QUOTER, swapRouter: SWAP_ROUTER, quoterV2: QUOTER_V2,
-            owner: owner, keeper: keeper, maxPerBuy: 1_000e6, maxSlippageBps: 300
+            weth: WETH, owner: owner, keeper: keeper, maxPerBuy: 1_000e6, maxSlippageBps: 300
         }));
         options = new ChainInkOptions(USDG, owner, address(bb), 100);
         oracle = new ChainInkOracle(FACTORY, USDG, owner, keeper, 1_000);
@@ -286,5 +291,36 @@ contract InkForkTest is Test {
         assertEq(IERC20F(USDG).balanceOf(address(bb)), 200e6);
         assertEq(address(bb).balance, 0, "no ETH left behind");
         vm.prank(keeper); vm.expectRevert(); bb.buyAndBurn(100e6, q * 2);
+    }
+
+    /// A launchpad token that only trades against ETH on v4 (with a hook), while USDG only reaches ETH on
+    /// v3: USDG -> WETH on v3, unwrap, ETH -> token on v4, through Ink's real routers and the real pools.
+    function testBuybackV3ThenV4RealLaunchpadToken() public {
+        deal(USDG, address(bb), 300e6);
+        IV4Quoter.PathKey[] memory v4 = new IV4Quoter.PathKey[](1);
+        v4[0] = IV4Quoter.PathKey(LAUNCH_TOKEN, 0, 60, LAUNCH_HOOK, "");
+        bytes memory v3 = abi.encodePacked(USDG, uint24(10000), WETH);
+
+        vm.prank(owner); vm.expectRevert(ChainBuyback.BadRoute.selector);
+        bb.setChainV3ThenV4(LAUNCH_TOKEN, abi.encodePacked(USDG, uint24(10000), WPLTRX), v4); // must end at WETH
+        vm.prank(owner); bb.setChainV3ThenV4(LAUNCH_TOKEN, v3, v4);
+        assertEq(uint256(bb.routeKind()), uint256(ChainBuyback.Kind.V3ThenV4));
+
+        uint256 q = bb.quote(10e6);
+        emit log_named_decimal_uint("tokens quoted for 10 USDG via v3 WETH + v4 ETH", q, 18);
+        assertGt(q, 0);
+        uint256 supply = IERC20F(LAUNCH_TOKEN).totalSupply();
+        uint256 dead = IERC20F(LAUNCH_TOKEN).balanceOf(0x000000000000000000000000000000000000dEaD);
+        vm.prank(keeper); uint256 got = bb.buyAndBurn(10e6, (q * 99) / 100);
+        assertEq(got, q, "the routers deliver exactly the quote");
+        uint256 burned = (supply - IERC20F(LAUNCH_TOKEN).totalSupply()) + (IERC20F(LAUNCH_TOKEN).balanceOf(0x000000000000000000000000000000000000dEaD) - dead);
+        assertEq(burned, got, "every token bought is burned");
+        assertEq(IERC20F(LAUNCH_TOKEN).balanceOf(address(bb)), 0);
+        assertEq(IERC20F(WETH).balanceOf(address(bb)), 0, "no WETH left behind");
+        assertEq(address(bb).balance, 0, "no ETH left behind");
+        assertEq(IERC20F(USDG).balanceOf(address(bb)), 290e6);
+        vm.prank(keeper); vm.expectRevert(); bb.buyAndBurn(10e6, q * 2);
+        vm.expectRevert(ChainBuyback.BadParam.selector);
+        (bool ok,) = address(bb).call{value: 1}(""); ok; // only WETH may send ETH
     }
 }

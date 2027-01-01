@@ -46,6 +46,10 @@ interface IUniversalRouter {
     function execute(bytes calldata commands, bytes[] calldata inputs, uint256 deadline) external payable;
 }
 
+interface IWETH {
+    function withdraw(uint256 amount) external;
+}
+
 interface IQuoterV2 {
     function quoteExactInput(bytes memory path, uint256 amountIn)
         external
@@ -82,7 +86,7 @@ interface IV4Quoter {
 }
 
 contract ChainBuyback {
-    enum Kind { None, V3, V4 }
+    enum Kind { None, V3, V4, V3ThenV4 }
 
     struct ExactInputParams {
         address currencyIn;
@@ -99,6 +103,7 @@ contract ChainBuyback {
         address quoter;
         address swapRouter;
         address quoterV2;
+        address weth;
         address owner;
         address keeper;
         uint256 maxPerBuy;
@@ -115,6 +120,7 @@ contract ChainBuyback {
     address public immutable quoter;        // V4Quoter
     address public immutable swapRouter;    // SwapRouter02 (v3 routes)
     address public immutable quoterV2;      // QuoterV2 (v3 routes)
+    address public immutable weth;          // unwrapped to native ETH between the v3 and v4 legs
 
     address public owner;
     address public pendingOwner;
@@ -122,8 +128,9 @@ contract ChainBuyback {
 
     address public chain;
     Kind public routeKind;
-    bytes public v3Path;                    // stable | fee | token | fee | ... | $CHAIN
-    IV4Quoter.PathKey[] internal _v4Path;   // hops after the stablecoin; the last currency is $CHAIN
+    bytes public v3Path;                    // V3: stable | fee | … | $CHAIN.  V3ThenV4: stable | fee | … | WETH
+    IV4Quoter.PathKey[] internal _v4Path;   // V4: hops after the stablecoin.  V3ThenV4: hops after native ETH.
+                                            // Either way the last currency is $CHAIN.
 
     uint256 public maxPerBuy;
     uint16 public maxSlippageBps;
@@ -172,12 +179,14 @@ contract ChainBuyback {
     constructor(Init memory p) {
         if (p.usdc == address(0) || p.permit2 == address(0) || p.router == address(0) || p.quoter == address(0)) revert BadParam();
         if (p.swapRouter == address(0) || p.quoterV2 == address(0) || p.owner == address(0) || p.keeper == address(0)) revert BadParam();
+        if (p.weth == address(0)) revert BadParam();
         usdc = p.usdc;
         permit2 = p.permit2;
         router = p.router;
         quoter = p.quoter;
         swapRouter = p.swapRouter;
         quoterV2 = p.quoterV2;
+        weth = p.weth;
         owner = p.owner;
         keeper = p.keeper;
         _setLimits(p.maxPerBuy, p.maxSlippageBps);
@@ -206,6 +215,14 @@ contract ChainBuyback {
         if (usdcIn == 0 || usdcIn > type(uint128).max) revert BadParam();
         if (routeKind == Kind.V3) {
             (amountOut,,,) = IQuoterV2(quoterV2).quoteExactInput(v3Path, usdcIn);
+        } else if (routeKind == Kind.V3ThenV4) {
+            (uint256 ethOut,,,) = IQuoterV2(quoterV2).quoteExactInput(v3Path, usdcIn);
+            if (ethOut == 0 || ethOut > type(uint128).max) revert BadRoute();
+            (amountOut,) = IV4Quoter(quoter).quoteExactInput(IV4Quoter.QuoteExactParams({
+                exactCurrency: address(0),
+                path: _v4Path,
+                exactAmount: uint128(ethOut)
+            }));
         } else {
             (amountOut,) = IV4Quoter(quoter).quoteExactInput(IV4Quoter.QuoteExactParams({
                 exactCurrency: usdc,
@@ -234,6 +251,20 @@ contract ChainBuyback {
                 amountOutMinimum: minOut
             }));
             _call(usdc, abi.encodeWithSelector(IERC20.approve.selector, swapRouter, 0));
+        } else if (routeKind == Kind.V3ThenV4) {
+            // Leg 1 on v3: stablecoin -> WETH, to this contract. No minimum here: the final minOut below
+            // covers the whole trade, and it all happens in this one transaction.
+            _call(usdc, abi.encodeWithSelector(IERC20.approve.selector, swapRouter, usdcIn));
+            uint256 wethOut = ISwapRouter02(swapRouter).exactInput(ISwapRouter02.ExactInputParams({
+                path: v3Path,
+                recipient: address(this),
+                amountIn: usdcIn,
+                amountOutMinimum: 0
+            }));
+            _call(usdc, abi.encodeWithSelector(IERC20.approve.selector, swapRouter, 0));
+            // Leg 2 on v4: native ETH -> $CHAIN through the Universal Router, paying exactly wethOut.
+            IWETH(weth).withdraw(wethOut);
+            IUniversalRouter(router).execute{value: wethOut}(hex"10", _v4SwapFrom(address(0), wethOut, minOut), block.timestamp);
         } else {
             // Stablecoin -> Permit2 -> Universal Router, for exactly this amount and this block only.
             _call(usdc, abi.encodeWithSelector(IERC20.approve.selector, permit2, usdcIn));
@@ -274,6 +305,19 @@ contract ChainBuyback {
     function setChainV4(address token, IV4Quoter.PathKey[] calldata path) external onlyOwner {
         _setChain(token);
         _routeV4(path);
+    }
+
+    /// @notice One-time: set $CHAIN, bought along a v3 route to WETH, unwrapped, then a v4 route from
+    ///         native ETH. For tokens whose pool is v4 against ETH when the stablecoin only reaches ETH on v3.
+    function setChainV3ThenV4(address token, bytes calldata v3ToWeth, IV4Quoter.PathKey[] calldata v4FromEth) external onlyOwner {
+        _setChain(token);
+        _routeV3ThenV4(v3ToWeth, v4FromEth);
+    }
+
+    /// @notice Move the buyback to another v3-then-v4 route for the same $CHAIN.
+    function setRouteV3ThenV4(bytes calldata v3ToWeth, IV4Quoter.PathKey[] calldata v4FromEth) external onlyOwner {
+        if (chain == address(0)) revert ChainNotSet();
+        _routeV3ThenV4(v3ToWeth, v4FromEth);
     }
 
     /// @notice Move the buyback to another Uniswap v3 route for the same $CHAIN.
@@ -352,6 +396,23 @@ contract ChainBuyback {
         emit RouteSet(Kind.V4, keccak256(abi.encode(path)));
     }
 
+    function _routeV3ThenV4(bytes calldata v3, IV4Quoter.PathKey[] calldata v4) internal {
+        uint256 m = v3.length;
+        if (m < 43 || (m - 20) % 23 != 0 || (m - 20) / 23 > MAX_HOPS) revert BadRoute();
+        if (address(bytes20(v3[0:20])) != usdc || address(bytes20(v3[m - 20:m])) != weth) revert BadRoute();
+        uint256 n = v4.length;
+        if (n == 0 || n > MAX_HOPS || v4[n - 1].intermediateCurrency != chain) revert BadRoute();
+        delete _v4Path;
+        for (uint256 i = 0; i < n; i++) {
+            if (v4[i].hookData.length != 0) revert BadRoute();
+            if (i + 1 < n && (v4[i].intermediateCurrency == address(0) || v4[i].intermediateCurrency == chain)) revert BadRoute();
+            _v4Path.push(v4[i]);
+        }
+        v3Path = v3;
+        routeKind = Kind.V3ThenV4;
+        emit RouteSet(Kind.V3ThenV4, keccak256(abi.encode(v3, v4)));
+    }
+
     function _setLimits(uint256 maxPerBuy_, uint16 maxSlippageBps_) internal {
         if (maxPerBuy_ == 0 || maxSlippageBps_ == 0 || maxSlippageBps_ > MAX_SLIPPAGE_CAP) revert BadParam();
         maxPerBuy = maxPerBuy_;
@@ -361,18 +422,27 @@ contract ChainBuyback {
 
     /// @dev V4_SWAP input: SWAP_EXACT_IN (0x07), SETTLE_ALL (0x0c), TAKE_ALL (0x0f).
     function _v4Swap(uint256 usdcIn, uint256 minOut) internal view returns (bytes[] memory inputs) {
+        return _v4SwapFrom(usdc, usdcIn, minOut);
+    }
+
+    function _v4SwapFrom(address currencyIn, uint256 amountIn, uint256 minOut) internal view returns (bytes[] memory inputs) {
         bytes[] memory params = new bytes[](3);
         params[0] = abi.encode(ExactInputParams({
-            currencyIn: usdc,
+            currencyIn: currencyIn,
             path: _v4Path,
             maxHopSlippage: new uint256[](0),
-            amountIn: uint128(usdcIn),
+            amountIn: uint128(amountIn),
             amountOutMinimum: uint128(minOut)
         }));
-        params[1] = abi.encode(usdc, usdcIn);
+        params[1] = abi.encode(currencyIn, amountIn);
         params[2] = abi.encode(chain, minOut);
         inputs = new bytes[](1);
         inputs[0] = abi.encode(hex"070c0f", params);
+    }
+
+    /// @dev Only WETH unwrapping sends ETH here (leg 2 spends all of it in the same transaction).
+    receive() external payable {
+        if (msg.sender != weth) revert BadParam();
     }
 
     function _call(address token, bytes memory data) private {

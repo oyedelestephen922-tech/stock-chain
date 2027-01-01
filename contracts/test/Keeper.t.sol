@@ -346,7 +346,7 @@ contract KeeperSystemTest is Test {
         chain.mint(address(r), 1e30);
         bb = new ChainBuyback(ChainBuyback.Init({
             usdc: address(usdc), permit2: address(r), router: address(r), quoter: address(q),
-            swapRouter: address(r), quoterV2: address(q), owner: owner, keeper: keeper,
+            swapRouter: address(r), quoterV2: address(q), weth: address(0xEEEE), owner: owner, keeper: keeper,
             maxPerBuy: 1_000 * USD, maxSlippageBps: 200
         }));
         usdc.mint(address(bb), 5_000 * USD);

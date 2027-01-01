@@ -34,7 +34,7 @@ import fs from 'node:fs';
 import { createPublicClient, createWalletClient, encodeDeployData, formatEther, getAddress, http, isAddress, parseUnits } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { loadEnv, getNetwork, assertAssetsLive, recordPath } from './ink.config.mjs';
-import { USDG, EQUITIES, UNISWAP } from '../src/config/ink.js';
+import { USDG, EQUITIES, UNISWAP, WETH } from '../src/config/ink.js';
 
 loadEnv();
 const NET = getNetwork();
@@ -134,7 +134,7 @@ async function main() {
   console.log('Deploying…');
   const buyback = await deploy('buyback', 'ChainBuyback', [{
     usdc: USDG.address, permit2: UNISWAP.permit2, router: UNISWAP.universalRouter, quoter: UNISWAP.v4Quoter,
-    swapRouter: UNISWAP.swapRouter02, quoterV2: UNISWAP.quoterV2, owner: me, keeper,
+    swapRouter: UNISWAP.swapRouter02, quoterV2: UNISWAP.quoterV2, weth: WETH.address, owner: me, keeper,
     maxPerBuy: cfg.maxPerBuy, maxSlippageBps: cfg.maxSlip,
   }]);
   const staking = await deploy('staking', 'ChainInkStaking', [USDG.address, me]);

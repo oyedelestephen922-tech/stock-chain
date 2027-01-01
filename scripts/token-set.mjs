@@ -71,6 +71,15 @@ export async function findRoutes(pub, token, { fromBlock } = {}) {
     } catch { /* no pool or no liquidity */ }
   };
 
+  const v3v4 = async (label, v3path, v4path) => {
+    try {
+      const { result: a } = await pub.simulateContract({ address: UNISWAP.quoterV2, abi: QUOTER_V2, functionName: 'quoteExactInput', args: [v3path, probe] });
+      if (!(a[0] > 0n)) return;
+      const { result: b } = await pub.simulateContract({ address: UNISWAP.v4Quoter, abi: V4_QUOTER, functionName: 'quoteExactInput', args: [{ exactCurrency: ZERO, path: v4path, exactAmount: a[0] }] });
+      if (b[0] > 0n) out.push({ kind: 'v3v4', label, path: [v3path, v4path], out: b[0] });
+    } catch { /* no pool or no liquidity */ }
+  };
+
   // Uniswap v3: direct, or through WETH.
   const jobs = [];
   for (const f of V3_FEES) jobs.push(v3(`v3 USDG→token ${f / 1e4}%`, encodePacked(['address', 'uint24', 'address'], [USDG.address, f, token])));
@@ -100,6 +109,10 @@ export async function findRoutes(pub, token, { fromBlock } = {}) {
     const other = k.currency0.toLowerCase() === token.toLowerCase() ? k.currency1 : k.currency0;
     const hop = { intermediateCurrency: token, fee: k.fee, tickSpacing: k.tickSpacing, hooks: k.hooks, hookData: '0x' };
     const tag = `${k.fee / 1e4}%${k.hooks !== ZERO ? ` hook ${k.hooks.slice(0, 8)}…` : ''}`;
+    if (other === ZERO) {
+      // USDG → WETH on v3, unwrap, then ETH → token on v4 (ChainBuyback.setChainV3ThenV4).
+      for (const f of V3_FEES) jobs.push(v3v4(`v3 USDG→WETH ${f / 1e4}% + v4 ETH→token ${tag}`, encodePacked(['address', 'uint24', 'address'], [USDG.address, f, WETH.address]), [hop]));
+    }
     if (other.toLowerCase() === USDG.address.toLowerCase()) { jobs.push(v4(`v4 USDG→token ${tag}`, [hop])); continue; }
     // USDG → the pool's other side (ETH or a token) on a plain v4 pool, then into the token's pool.
     for (const [fee, tickSpacing] of V4_STD) {
@@ -151,7 +164,8 @@ async function main() {
   const todo = [];
   if (stakeToken === ZERO) todo.push(['staking: stake token', C.staking, 'ChainInkStaking', 'setStakeToken', [token]]);
   if (dropToken === ZERO) todo.push(['airdrop: token', C.airdrop, 'ChainInkAirdrop', 'setToken', [token]]);
-  if (chain === ZERO && best) todo.push([`buyback: token + route (${best.label})`, C.buyback, 'ChainBuyback', best.kind === 'v3' ? 'setChainV3' : 'setChainV4', [token, best.path]]);
+  const setter = { v3: 'setChainV3', v4: 'setChainV4', v3v4: 'setChainV3ThenV4' };
+  if (chain === ZERO && best) todo.push([`buyback: token + route (${best.label})`, C.buyback, 'ChainBuyback', setter[best.kind], best.kind === 'v3v4' ? [token, ...best.path] : [token, best.path]]);
   console.log(`\n${todo.length ? 'To do:' : 'Nothing left to set on-chain.'}`);
   for (const t of todo) console.log(`  · ${t[0]}`);
 
