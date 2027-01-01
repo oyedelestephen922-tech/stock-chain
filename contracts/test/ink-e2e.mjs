@@ -112,7 +112,8 @@ ok(!/✗/.test(out3), 'keeper run finished without errors');
 
 // 7. Launch: a real Ink token with a real Uniswap pool stands in for the new ChainInk token
 const TOKEN = process.env.E2E_TOKEN || '0x164639422b0Ad96418a84BCFB554A42AE7F33698';
-const fromBlock = process.env.E2E_TOKEN_FROM_BLOCK ? `--from-block ${process.env.E2E_TOKEN_FROM_BLOCK}` : '';
+// The stand-in token's pool was created in its deploy block; scanning only that keeps the public RPC happy.
+const fromBlock = `--from-block ${process.env.E2E_TOKEN_FROM_BLOCK || 64809170} --to-block ${Number(process.env.E2E_TOKEN_FROM_BLOCK || 64809170) + 999}`;
 const setEnv = env({ DEPLOYER_PRIVATE_KEY: K.deployer });
 const dry = execSync(`node scripts/token-set.mjs ${TOKEN} ${fromBlock}`, { env: setEnv, encoding: 'utf8' });
 console.log(dry.trim().split('\n').map((l) => `   ${l}`).join('\n'));

@@ -11,6 +11,7 @@
 // Options:
 //   --launchpad <url>     link shown next to the address on the site (e.g. https://www.hookit.fun)
 //   --from-block <n>      where to start looking for the token's Uniswap v4 pool (default: the token's creation block)
+//   --to-block <n>        where to stop looking (default: latest)
 //
 // The buyback needs a Uniswap pool to buy from. If the token is still on a launchpad bonding curve
 // there is none yet: staking and the airdrop are set, and you run this again once it has a pool.
@@ -55,7 +56,7 @@ async function deployBlock(pub, token, latest) {
 }
 
 /** Every Uniswap route from USDG to `token` that quotes, best first. */
-export async function findRoutes(pub, token, { fromBlock } = {}) {
+export async function findRoutes(pub, token, { fromBlock, toBlock } = {}) {
   const probe = parseUnits('10', USDG.decimals);
   const out = [];
   const v3 = async (label, path) => {
@@ -89,7 +90,7 @@ export async function findRoutes(pub, token, { fromBlock } = {}) {
 
   // Uniswap v4: launchpads usually pair the token with native ETH, often with a hook, so read the
   // pool's key from the PoolManager's Initialize event instead of guessing it.
-  const latest = await pub.getBlockNumber();
+  const latest = toBlock != null ? BigInt(toBlock) : await pub.getBlockNumber();
   const start = fromBlock != null ? BigInt(fromBlock) : await deployBlock(pub, token, latest);
   const keys = [];
   const getLogs = async (fromBlock, toBlock) => {
@@ -108,7 +109,7 @@ export async function findRoutes(pub, token, { fromBlock } = {}) {
   for (const k of keys) {
     const other = k.currency0.toLowerCase() === token.toLowerCase() ? k.currency1 : k.currency0;
     const hop = { intermediateCurrency: token, fee: k.fee, tickSpacing: k.tickSpacing, hooks: k.hooks, hookData: '0x' };
-    const tag = `${k.fee / 1e4}%${k.hooks !== ZERO ? ` hook ${k.hooks.slice(0, 8)}…` : ''}`;
+    const tag = `${k.fee & 0x800000 ? 'dynamic fee' : `${k.fee / 1e4}%`}${k.hooks !== ZERO ? ` hook ${k.hooks.slice(0, 8)}…` : ''}`;
     if (other === ZERO) {
       // USDG → WETH on v3, unwrap, then ETH → token on v4 (ChainBuyback.setChainV3ThenV4).
       for (const f of V3_FEES) jobs.push(v3v4(`v3 USDG→WETH ${f / 1e4}% + v4 ETH→token ${tag}`, encodePacked(['address', 'uint24', 'address'], [USDG.address, f, WETH.address]), [hop]));
@@ -155,7 +156,7 @@ async function main() {
   }
 
   console.log('\nLooking for a Uniswap route from USDG to the token…');
-  const { routes, v4Pools, scanned } = await findRoutes(pub, token, { fromBlock: flag('--from-block') });
+  const { routes, v4Pools, scanned } = await findRoutes(pub, token, { fromBlock: flag('--from-block'), toBlock: flag('--to-block') });
   console.log(`  scanned blocks ${scanned[0]}–${scanned[1]} for v4 pools: ${v4Pools} found`);
   for (const r of routes.slice(0, 5)) console.log(`  ${r === routes[0] ? '→' : ' '} ${r.label.padEnd(48)} 10 USDG ≈ ${formatUnits(r.out, decimals)} ${symbol}`);
   const best = routes[0];
