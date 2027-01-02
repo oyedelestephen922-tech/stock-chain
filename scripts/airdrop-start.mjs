@@ -1,4 +1,4 @@
-// Starts a $CHAININK airdrop round from a list of wallets, in one command:
+// Starts a ChainInk token airdrop round from a list of wallets, in one command:
 //
 //   npm run airdrop:start -- airdrop.csv --days 30            # check everything, send nothing
 //   npm run airdrop:start -- airdrop.csv --days 30 --send     # really start the round
@@ -10,16 +10,15 @@
 //
 // What it does:
 //   1. Builds the Merkle tree (OpenZeppelin StandardMerkleTree, the format ChainInkAirdrop checks).
-//   2. Checks the deployer wallet holds enough $CHAININK and ETH.
+//   2. Checks the deployer wallet holds enough of the token and ETH.
 //   3. With --send: approves exactly the total, calls createRound(root, total, deadline), and writes
 //      public/airdrop/round-<id>.json, the list the claim page reads. Then commit and push.
 // Without --send it only prints the plan, so you can check the totals first.
 import fs from 'node:fs';
 import { StandardMerkleTree } from '@openzeppelin/merkle-tree';
-import { createPublicClient, createWalletClient, formatEther, formatUnits, getAddress, http, isAddress, parseUnits } from 'viem';
+import { createPublicClient, createWalletClient, formatEther, formatUnits, getAddress, http, isAddress, parseAbi, parseUnits } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { loadEnv, getNetwork, recordPath } from '../contracts/ink.config.mjs';
-import { CHAIN_TOKEN } from '../src/config/ink.js';
 
 loadEnv();
 const NET = getNetwork();
@@ -62,7 +61,7 @@ for (const [i, [a, v]] of tree.entries()) claims[a.toLowerCase()] = { amount: v,
 
 console.log(`List:      ${file}`);
 console.log(`Wallets:   ${totals.size}`);
-console.log(`Total:     ${formatUnits(total, DECIMALS)} $${CHAIN_TOKEN.symbol}`);
+console.log(`Total:     ${formatUnits(total, DECIMALS)} tokens`);
 console.log(`Deadline:  ${days} days after the round starts`);
 console.log(`Root:      ${tree.root}`);
 
@@ -72,17 +71,20 @@ if (!key) fail('DEPLOYER_PRIVATE_KEY is not set in .env.');
 const account = privateKeyToAccount(key.startsWith('0x') ? key : `0x${key}`);
 const record = JSON.parse(fs.readFileSync(recordPath(NET.chainId), 'utf8'));
 const airdrop = record.contracts.airdrop;
-if (!airdrop) fail('The airdrop contract is not deployed yet: npm run deploy:airdrop');
+if (!airdrop) fail('The airdrop contract is not deployed yet: npm run deploy:all');
 const abi = JSON.parse(fs.readFileSync('contracts/compiled/ChainInkAirdrop.json', 'utf8')).abi;
 const pub = createPublicClient({ chain: NET.chain, transport: http(NET.rpcUrl) });
 const wallet = createWalletClient({ account, chain: NET.chain, transport: http(NET.rpcUrl) });
-const token = getAddress(CHAIN_TOKEN.address);
+const token = await pub.readContract({ address: airdrop, abi, functionName: 'token' });
+if (/^0x0{40}$/.test(token)) fail('The airdrop token is not set yet. Set it once with npm run token:set -- <token address>.');
+const tokenDecimals = Number(await pub.readContract({ address: token, abi: parseAbi(['function decimals() view returns (uint8)']), functionName: 'decimals' }));
+if (tokenDecimals !== DECIMALS) fail(`The token has ${tokenDecimals} decimals; this script expects ${DECIMALS}.`);
 if ((await pub.readContract({ address: token, abi: ERC20, functionName: 'decimals' })) !== DECIMALS) fail('Token decimals are not 18.');
 const owner = await pub.readContract({ address: airdrop, abi, functionName: 'owner' });
 if (owner.toLowerCase() !== account.address.toLowerCase()) fail(`The airdrop is owned by ${owner}, not this deployer key.`);
 const bal = await pub.readContract({ address: token, abi: ERC20, functionName: 'balanceOf', args: [account.address] });
-console.log(`Deployer:  ${account.address} holds ${formatUnits(bal, DECIMALS)} $${CHAIN_TOKEN.symbol}, ${formatEther(await pub.getBalance({ address: account.address }))} ETH`);
-if (bal < total) fail(`The deployer needs ${formatUnits(total - bal, DECIMALS)} more $${CHAIN_TOKEN.symbol} for this round.`);
+console.log(`Deployer:  ${account.address} holds ${formatUnits(bal, DECIMALS)} tokens, ${formatEther(await pub.getBalance({ address: account.address }))} ETH`);
+if (bal < total) fail(`The deployer needs ${formatUnits(total - bal, DECIMALS)} more tokens for this round.`);
 
 if (!send) {
   console.log('\nEverything checks out. Nothing was sent. Run again with --send to start the round.');
@@ -97,7 +99,7 @@ const wait = async (hash, what) => {
   return r;
 };
 const allowance = await pub.readContract({ address: token, abi: ERC20, functionName: 'allowance', args: [account.address, airdrop] });
-if (allowance < total) await wait(await wallet.writeContract({ address: token, abi: ERC20, functionName: 'approve', args: [airdrop, total] }), `approve ${formatUnits(total, DECIMALS)} $${CHAIN_TOKEN.symbol}`);
+if (allowance < total) await wait(await wallet.writeContract({ address: token, abi: ERC20, functionName: 'approve', args: [airdrop, total] }), `approve ${formatUnits(total, DECIMALS)} tokens`);
 const id = Number(await pub.readContract({ address: airdrop, abi, functionName: 'roundCount' }));
 const block = await pub.getBlock();
 const deadline = block.timestamp + BigInt(Math.round(days * 86400));

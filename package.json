@@ -15,7 +15,7 @@
     "wallets:new": "node scripts/new-wallets.mjs",
     "test:e2e": "node contracts/test/ink-e2e.mjs",
     "check:deployment": "node contracts/check-deployment.mjs",
-    "deploy:airdrop": "node contracts/compile.mjs && node contracts/deploy-airdrop.mjs",
+    "token:set": "node contracts/compile.mjs && node scripts/token-set.mjs",
     "airdrop:start": "node scripts/airdrop-start.mjs"
   },
   "dependencies": {

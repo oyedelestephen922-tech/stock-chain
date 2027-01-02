@@ -3,8 +3,9 @@ pragma solidity 0.8.24;
 
 /**
  * @title ChainInkAirdrop
- * @notice Merkle-claim airdrops of one token ($CHAININK on Ink), in rounds.
+ * @notice Merkle-claim airdrops of the ChainInk token on Ink, in rounds.
  *
+ *  - The token is set once by the owner after it launches, and can never be changed.
  *  - The owner starts a round with `createRound(root, total, deadline)`. The `total` is pulled from the
  *    owner into this contract in the same transaction, so a round is always fully funded.
  *  - A round's list (its Merkle root), size and deadline can never be changed after it starts.
@@ -34,7 +35,7 @@ contract ChainInkAirdrop {
     uint64 public constant MIN_DURATION = 1 days;
     uint64 public constant MAX_DURATION = 365 days;
 
-    address public immutable token;
+    address public token;              // set once
     address public owner;
     address public pendingOwner;
 
@@ -43,6 +44,7 @@ contract ChainInkAirdrop {
 
     uint256 private _lock = 1;
 
+    event TokenSet(address indexed token);
     event RoundCreated(uint256 indexed round, bytes32 root, uint256 total, uint64 deadline);
     event Claimed(uint256 indexed round, address indexed account, uint256 amount);
     event Reclaimed(uint256 indexed round, address indexed to, uint256 amount);
@@ -59,6 +61,8 @@ contract ChainInkAirdrop {
     error BadProof();
     error AlreadyReclaimed();
     error TransferFailed();
+    error AlreadySet();
+    error NotReady();
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -72,17 +76,25 @@ contract ChainInkAirdrop {
         _lock = 1;
     }
 
-    constructor(address token_, address owner_) {
-        if (token_ == address(0) || token_.code.length == 0 || owner_ == address(0)) revert BadParam();
-        token = token_;
+    constructor(address owner_) {
+        if (owner_ == address(0)) revert BadParam();
         owner = owner_;
         emit OwnershipTransferred(address(0), owner_);
     }
 
     // ─── Owner ────────────────────────────────────────────────────────────────
 
+    /// @notice One-time: the token this airdrop hands out. Set after it launches; can never change.
+    function setToken(address token_) external onlyOwner {
+        if (token != address(0)) revert AlreadySet();
+        if (token_ == address(0) || token_.code.length == 0) revert BadParam();
+        token = token_;
+        emit TokenSet(token_);
+    }
+
     /// @notice Start a round. Approve this contract for `total` first; the tokens move in now.
     function createRound(bytes32 root, uint256 total, uint64 deadline) external onlyOwner nonReentrant returns (uint256 id) {
+        if (token == address(0)) revert NotReady();
         if (root == bytes32(0) || total == 0 || total > type(uint128).max) revert BadParam();
         if (deadline < block.timestamp + MIN_DURATION || deadline > block.timestamp + MAX_DURATION) revert BadParam();
         uint256 before = IERC20(token).balanceOf(address(this));

@@ -17,7 +17,7 @@ const ABI = parseAbi([
 const ROUNDS_ABI = [{ type: 'function', name: 'rounds', stateMutability: 'view', inputs: [{ type: 'uint256' }],
   outputs: [{ type: 'tuple', components: [{ name: 'root', type: 'bytes32' }, { name: 'total', type: 'uint128' }, { name: 'claimed', type: 'uint128' }, { name: 'deadline', type: 'uint64' }, { name: 'reclaimed', type: 'bool' }] }] }];
 
-const sym = `$${CHAIN_TOKEN.symbol}`;
+const sym = CHAIN_TOKEN.symbol ? `$${CHAIN_TOKEN.symbol}` : 'tokens';
 const fmtDate = (ts) => new Date(ts * 1000).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export default function Airdrop() {
@@ -70,7 +70,7 @@ export default function Airdrop() {
     <>
       <section className="section section-first section-tight">
         <div className="wrap">
-          <SectionHead title={`${sym} airdrop`} sub={`Connect your wallet to see whether it is on an airdrop list, then claim. Each list is fixed when its round starts and can never be changed. Unclaimed tokens return to the team after the deadline. You only pay ${NETWORK.nativeCurrency.symbol} gas on ${NETWORK.name}.`} />
+          <SectionHead title="Airdrop" sub={`Connect your wallet to see whether it is on an airdrop list, then claim. Each list is fixed when its round starts and can never be changed. Unclaimed tokens return to the team after the deadline. You only pay ${NETWORK.nativeCurrency.symbol} gas on ${NETWORK.name}.`} />
         </div>
       </section>
       <section className="section">

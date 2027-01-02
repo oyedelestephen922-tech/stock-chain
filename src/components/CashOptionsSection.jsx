@@ -57,7 +57,7 @@ export function CashOptionsSection() {
         <dl className="opt-facts">
           <div><dt>Contract</dt><dd>{deployed ? <a href={explorerAddressUrl(CONTRACTS.cashOptions)} target="_blank" rel="noreferrer">{shortAddress(CONTRACTS.cashOptions)}</a> : 'Not deployed yet'}</dd></div>
           <div><dt>Oracle</dt><dd>{CONTRACTS.oracle ? <a href={explorerAddressUrl(CONTRACTS.oracle)} target="_blank" rel="noreferrer">{shortAddress(CONTRACTS.oracle)}</a> : '--'}</dd></div>
-          <div><dt>Fee</dt><dd>{book.feeBps != null ? `${book.feeBps / 100}% of premium → $CHAIN burn` : '--'}</dd></div>
+          <div><dt>Fee</dt><dd>{book.feeBps != null ? `${book.feeBps / 100}% of premium → stakers + burn` : '--'}</dd></div>
         </dl>
       </header>
 

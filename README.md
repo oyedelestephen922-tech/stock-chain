@@ -9,7 +9,10 @@ Tokenized stocks on Ink, Kraken's Ethereum L2 (chain ID 57073, gas token ETH).
 - **Options:** `ChainInkOptions` (physical, no oracle) and `ChainInkCashOptions` (weekly, cash-settled from
   `ChainInkOracle`). Fully collateralised, pull payments, the owner cannot touch collateral.
 - **Vaults:** one `ChainInkCallVault` per stock, writing a weekly covered call and paying the premium in USDG.
-- **$CHAIN:** every protocol fee goes to `ChainBuyback`, which buys $CHAIN on Uniswap (v3 or v4) and burns it.
+- **Staking:** stake the ChainInk token in `ChainInkStaking` and earn USDG. Every protocol fee goes to
+  `ChainInkFeeSplitter`: 50% is streamed to stakers over 7 days, 50% goes to `ChainBuyback`, which buys
+  the token on Uniswap (v3 or v4) and burns it. While nobody is staking, all of it goes to the buyback.
+- **Airdrop:** `ChainInkAirdrop` hands out the token in merkle rounds (`npm run airdrop:start`).
 
 Why these three stocks and USDG: they are the only stocks on Ink with real liquidity against a stablecoin,
 and that liquidity is in USDG (Paxos Global Dollar). xStocks rebase for dividends, so markets use the
@@ -32,7 +35,7 @@ git pull                 # get the Ink version first
 npm install
 npm run wallets:new      # creates a NEW deployer + keeper wallet; keys go only into .env, addresses are printed
 # send ~0.003 ETH on Ink to the deployer and ~0.002 ETH to the keeper
-npm run deploy:all       # compiles and deploys all 7 contracts, lists SPY/TSLA/PLTR, wires fees to the buyback
+npm run deploy:all       # compiles and deploys all 10 contracts, lists SPY/TSLA/PLTR, wires fees to the splitter
 npm run verify:all       # publishes the source (Sourcify, shown on explorer.inkonchain.com)
 git add -A && git commit -m "Deploy ChainInk on Ink" && git push   # Vercel redeploys the site
 ```
@@ -42,9 +45,10 @@ Then put `KEEPER_PRIVATE_KEY` from `.env` into GitHub → Settings → Secrets a
 
 `deploy:all` can be re-run safely: contracts already in `contracts/deployment-ink-57073.json` are reused.
 
-When $CHAIN launches on Ink, the owner calls `ChainBuyback.setChainV3(token, path)` or
-`setChainV4(token, path)` once (a route such as USDG → ETH → $CHAIN is fine), and sets
-`CHAIN_TOKEN` in `src/config/ink.js` so the site shows the address.
+When the ChainInk token launches, run `npm run token:set -- <token address>` (dry run), then again with
+`--send`. It sets the token once, for good, on staking, the airdrop and the buyback (finding the Uniswap
+route itself), and writes `CHAIN_TOKEN` in `src/config/ink.js` so the site shows the address. If the token
+has no Uniswap pool yet, staking and the airdrop are set and you run it again once it has one.
 
 ## Tests
 
@@ -60,4 +64,4 @@ When $CHAIN launches on Ink, the owner calls `ChainBuyback.setChainV3(token, pat
 - Spot trading: `src/services/trade.js`
 - Keeper bot: `scripts/keeper.mjs`, `.github/workflows/keeper.yml`
 - Exchange prices (reference only): `api/_lib/quotes.js` (Alpaca, Yahoo fallback)
-- Retired deployments: `contracts/legacy-elysium/`, `contracts/legacy-robinhood/`
+- Retired deployments: `contracts/legacy-ink-v1/`, `contracts/legacy-elysium/`, `contracts/legacy-robinhood/`

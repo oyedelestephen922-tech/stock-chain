@@ -1,5 +1,5 @@
 /**
- * Covered-call vaults (ChainInkCallVault, one per listed stock) and the $CHAIN buyback contract.
+ * Covered-call vaults (ChainInkCallVault, one per listed stock) and the token buyback contract.
  * Every number comes from the contracts; nothing is estimated except the "last round yield" ratio.
  */
 import { formatUnits, parseAbi, parseUnits } from 'viem';
@@ -110,7 +110,7 @@ export const claimFromVault = ({ vault, walletClient, client = defaultClient, on
 export const processVault = ({ vault, walletClient, client = defaultClient, onStatus }) => send({ walletClient, client, address: vault.address, functionName: 'processRound', onStatus });
 export const closeVaultRound = ({ vault, walletClient, client = defaultClient, onStatus }) => send({ walletClient, client, address: vault.address, functionName: 'closeRound', onStatus });
 
-/** $CHAIN buyback-and-burn totals. */
+/** Token buyback-and-burn totals. */
 export async function loadBuyback({ client = defaultClient } = {}) {
   if (!CONTRACTS.buyback) return null;
   const at = CONTRACTS.buyback;

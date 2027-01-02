@@ -1,10 +1,15 @@
 // Deploys every ChainInk contract on Ink and wires the app to them, in one run:
 //
+//   ChainBuyback           USDG -> buy the ChainInk token -> burn (token set once after launch)
+//   ChainInkStaking        stake the ChainInk token, earn USDG (token set once after launch)
+//   ChainInkFeeSplitter    every protocol fee lands here: STAKER_SHARE_BPS to staking, the rest to the buyback
 //   ChainInkOptions        physically settled options (no oracle)
 //   ChainInkOracle         keeper-published prices, checked against the Uniswap v3 pools
-//   ChainBuyback           protocol fees -> buy $CHAIN -> burn
 //   ChainInkCashOptions    cash-settled weekly options, settled from the oracle
 //   ChainInkCallVault x3   one covered-call vault per listed stock (SPY, TSLA, PLTR)
+//   ChainInkAirdrop        merkle airdrop rounds of the ChainInk token (token set once after launch)
+//
+// After the token launches: npm run token:set -- <token address>
 //
 //   npm run deploy:all
 //
@@ -20,6 +25,7 @@
 //   VAULT_MIN_PREMIUM_BPS     default 10   (0.1%) of strike, per token
 //   BUYBACK_MAX_PER_BUY       default 1000 (USDG) per buyback transaction
 //   BUYBACK_MAX_SLIPPAGE_BPS  default 300  (3%)
+//   STAKER_SHARE_BPS          default 5000 (50%) of every fee streamed to stakers; the rest buys and burns
 //   INK_RPC_URL               optional. Defaults to the public Ink RPC.
 //
 // Writes contracts/deployment-ink-57073.json (used by verify-all.mjs) and src/config/contracts.js.
@@ -28,7 +34,7 @@ import fs from 'node:fs';
 import { createPublicClient, createWalletClient, encodeDeployData, formatEther, getAddress, http, isAddress, parseUnits } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { loadEnv, getNetwork, assertAssetsLive, recordPath } from './ink.config.mjs';
-import { USDG, EQUITIES, UNISWAP } from '../src/config/ink.js';
+import { USDG, EQUITIES, UNISWAP, WETH } from '../src/config/ink.js';
 
 loadEnv();
 const NET = getNetwork();
@@ -62,6 +68,7 @@ async function main() {
     minPrem: num('VAULT_MIN_PREMIUM_BPS', 10, 1, 2000),
     maxPerBuy: parseUnits(String(num('BUYBACK_MAX_PER_BUY', 1000, 1, 1e9)), USDG.decimals),
     maxSlip: num('BUYBACK_MAX_SLIPPAGE_BPS', 300, 1, 1000),
+    stakerShare: num('STAKER_SHARE_BPS', 5000, 0, 10000),
   };
 
   const pub = createPublicClient({ chain: NET.chain, transport: http(NET.rpcUrl) });
@@ -76,6 +83,7 @@ async function main() {
   console.log(`Deployer:  ${account.address}  (${formatEther(bal)} ETH)`);
   console.log(`Keeper:    ${keeper}`);
   console.log(`Owner:     ${newOwner || account.address}${newOwner ? ' (proposed; must accept)' : ''}`);
+  console.log(`Fees:      ${cfg.stakerShare / 100}% to stakers, ${100 - cfg.stakerShare / 100}% to buyback and burn`);
   console.log(`Stocks:    ${EQUITIES.map((e) => e.ticker).join(', ')}  ·  stablecoin ${USDG.symbol}\n`);
   if (bal < 200_000_000_000_000n) fail('The deployer needs at least 0.0002 ETH on Ink for gas.');
 
@@ -126,22 +134,32 @@ async function main() {
   console.log('Deploying…');
   const buyback = await deploy('buyback', 'ChainBuyback', [{
     usdc: USDG.address, permit2: UNISWAP.permit2, router: UNISWAP.universalRouter, quoter: UNISWAP.v4Quoter,
-    swapRouter: UNISWAP.swapRouter02, quoterV2: UNISWAP.quoterV2, owner: me, keeper,
+    swapRouter: UNISWAP.swapRouter02, quoterV2: UNISWAP.quoterV2, weth: WETH.address, owner: me, keeper,
     maxPerBuy: cfg.maxPerBuy, maxSlippageBps: cfg.maxSlip,
   }]);
-  const options = await deploy('options', 'ChainInkOptions', [USDG.address, me, buyback, cfg.fee]);
+  const staking = await deploy('staking', 'ChainInkStaking', [USDG.address, me]);
+  const splitter = await deploy('splitter', 'ChainInkFeeSplitter', [USDG.address, staking, buyback, me, cfg.stakerShare]);
+  const options = await deploy('options', 'ChainInkOptions', [USDG.address, me, splitter, cfg.fee]);
   const oracle = await deploy('oracle', 'ChainInkOracle', [UNISWAP.v3Factory, USDG.address, me, keeper, cfg.maxDev]);
-  const cash = await deploy('cashOptions', 'ChainInkCashOptions', [USDG.address, oracle, me, buyback, cfg.cashFee]);
+  const cash = await deploy('cashOptions', 'ChainInkCashOptions', [USDG.address, oracle, me, splitter, cfg.cashFee]);
   for (const eq of EQUITIES) {
     await deploy(`vaults.${eq.symbol}`, 'ChainInkCallVault', [{
       asset: eq.address, stable: USDG.address, options: cash, oracle,
-      owner: me, keeper, feeRecipient: buyback,
+      owner: me, keeper, feeRecipient: splitter,
       perfFeeBps: cfg.perfFee, minOtmBps: cfg.minOtm, minPremiumBps: cfg.minPrem,
       writeRatioBps: 10_000, maxPriceAge: 2 * 3600,
     }], `ChainInkCallVault ${eq.symbol}`);
   }
+  const airdrop = await deploy('airdrop', 'ChainInkAirdrop', [me]);
 
   console.log('\nWiring…');
+  const dist = await read(staking, 'ChainInkStaking', 'distributor');
+  if (/^0x0{40}$/.test(dist)) await send('staking: rewards come from the fee splitter', staking, 'ChainInkStaking', 'setDistributor', [splitter]);
+  else if (dist.toLowerCase() !== splitter.toLowerCase()) fail(`Staking already has distributor ${dist}, not the splitter ${splitter}.`);
+  else console.log('  · staking: distributor already set');
+  const srcs = (await read(splitter, 'ChainInkFeeSplitter', 'sources')).map((a) => a.toLowerCase());
+  if (srcs.length !== 2 || !srcs.includes(options.toLowerCase()) || !srcs.includes(cash.toLowerCase())) await send('splitter: collect fees from both options markets', splitter, 'ChainInkFeeSplitter', 'setSources', [[options, cash]]);
+  else console.log('  · splitter: sources already set');
   for (const eq of EQUITIES) {
     if (!(await read(options, 'ChainInkOptions', 'listed', [eq.address]))) await send(`options: list ${eq.ticker}`, options, 'ChainInkOptions', 'setListed', [eq.address, true]);
     else console.log(`  · options: ${eq.ticker} already listed`);
@@ -150,7 +168,8 @@ async function main() {
   }
 
   if (newOwner && newOwner !== me) {
-    const all = [['ChainBuyback', buyback], ['ChainInkOptions', options], ['ChainInkOracle', oracle], ['ChainInkCashOptions', cash],
+    const all = [['ChainBuyback', buyback], ['ChainInkStaking', staking], ['ChainInkFeeSplitter', splitter], ['ChainInkOptions', options],
+      ['ChainInkOracle', oracle], ['ChainInkCashOptions', cash], ['ChainInkAirdrop', airdrop],
       ...Object.values(record.contracts.vaults).map((v) => ['ChainInkCallVault', v])];
     for (const [name, a] of all) {
       const pending = await read(a, name, 'pendingOwner');
@@ -165,6 +184,7 @@ async function main() {
   console.log(`\nAll ${Object.keys(record.constructorArgs).length} contracts are on Ink. Saved ${path} and src/config/contracts.js.`);
   if (record.pendingOwner) console.log(`Next: from ${newOwner}, call acceptOwnership() on each contract.`);
   console.log('Next: npm run verify:all, then commit and push (git add -A && git commit -m "Deploy on Ink" && git push).');
+  console.log('After the ChainInk token launches: npm run token:set -- <token address>');
 }
 
 export function writeContractsJs(record) {
@@ -177,6 +197,8 @@ export const CONTRACTS = {
   cashOptions: '${c.cashOptions || ''}',
   oracle: '${c.oracle || ''}',
   buyback: '${c.buyback || ''}',
+  staking: '${c.staking || ''}',
+  splitter: '${c.splitter || ''}',
   airdrop: '${c.airdrop || ''}',
 };
 
@@ -192,8 +214,10 @@ export const CONTRACT_LIST = [
   { key: 'options', label: 'ChainInkOptions (physical)', address: CONTRACTS.options },
   { key: 'cashOptions', label: 'ChainInkCashOptions (cash-settled)', address: CONTRACTS.cashOptions },
   { key: 'oracle', label: 'ChainInkOracle', address: CONTRACTS.oracle },
-  { key: 'buyback', label: 'ChainBuyback ($CHAIN burn)', address: CONTRACTS.buyback },
-  { key: 'airdrop', label: 'ChainInkAirdrop ($CHAININK claims)', address: CONTRACTS.airdrop },
+  { key: 'staking', label: 'ChainInkStaking (stake, earn USDG)', address: CONTRACTS.staking },
+  { key: 'splitter', label: 'ChainInkFeeSplitter (stakers + burn)', address: CONTRACTS.splitter },
+  { key: 'buyback', label: 'ChainBuyback (buy and burn)', address: CONTRACTS.buyback },
+  { key: 'airdrop', label: 'ChainInkAirdrop', address: CONTRACTS.airdrop },
   ...Object.entries(VAULTS).map(([s, a]) => ({ key: \`vault-\${s}\`, label: \`Covered-call vault \${s}\`, address: a })),
 ].filter((c) => c.address);
 

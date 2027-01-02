@@ -11,7 +11,8 @@
 //   2. settlement  after a Friday 21:00 UTC expiry, record each stock's settlement price
 //   3. vaults      close finished rounds, process deposit / withdrawal queues, start next week's
 //                  covered call (strike and premium below)
-//   4. buyback     pull fees from the options contracts, buy $CHAIN and burn it
+//   4. fees        ChainInkFeeSplitter.split(): half of all fees streamed to stakers, the rest to the buyback
+//   5. buyback     once the ChainInk token is set, buy it with the buyback's USDG and burn it
 //
 // .env:
 //   KEEPER_PRIVATE_KEY      required (never DEPLOYER_PRIVATE_KEY). Needs a little ETH on Ink for gas.
@@ -19,7 +20,9 @@
 //   VAULT_OTM_BPS           strike distance above the price, default 800 (8%)
 //   VAULT_IV                implied volatility used to price the premium, default 0.45
 //   VAULT_PREMIUM_DISCOUNT  ask this fraction of the model price so buyers bite, default 0.9
+//   SPLIT_MIN_USDG          only split fees when at least this much USDG is waiting, default 5
 //   BUYBACK_MIN_USDG        only buy back when at least this much USDG is waiting, default 25
+//   BUYBACK_MAX_IMPACT_BPS  smaller buys until price impact is below this, default 200 (2%)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createPublicClient, createWalletClient, formatUnits, http } from 'viem';
@@ -36,15 +39,17 @@ const INTERVAL = Number(process.env.KEEPER_INTERVAL_SECONDS || 300) * 1000;
 const OTM_BPS = Number(process.env.VAULT_OTM_BPS || 800);
 const IV = Number(process.env.VAULT_IV || 0.45);
 const DISCOUNT = Number(process.env.VAULT_PREMIUM_DISCOUNT || 0.9);
+const SPLIT_MIN = BigInt(Math.round(Number(process.env.SPLIT_MIN_USDG || 5) * 10 ** USDG.decimals));
+const MAX_IMPACT = Number(process.env.BUYBACK_MAX_IMPACT_BPS || 200);
 const BUYBACK_MIN = BigInt(Math.round(Number(process.env.BUYBACK_MIN_USDG || process.env.BUYBACK_MIN_USDC || 25) * 10 ** USDG.decimals));
 
 const recPath = path.resolve(recordPath(NET.chainId));
 if (!fs.existsSync(recPath)) { console.log(`ChainInk is not deployed on ${NET.name} yet (${recordPath(NET.chainId)} is missing). Nothing to do.`); process.exit(0); }
 const record = JSON.parse(fs.readFileSync(recPath, 'utf8'));
 const C = record.contracts;
-if (!C.oracle || !C.buyback || !C.cashOptions) { console.error('The ChainInk contracts are not fully deployed yet (npm run deploy:all).'); process.exit(1); }
+if (!C.oracle || !C.buyback || !C.cashOptions || !C.splitter) { console.error('The ChainInk contracts are not fully deployed yet (npm run deploy:all).'); process.exit(1); }
 const abi = (n) => JSON.parse(fs.readFileSync(path.resolve(`contracts/compiled/${n}.json`), 'utf8')).abi;
-const A = { oracle: abi('ChainInkOracle'), cash: abi('ChainInkCashOptions'), vault: abi('ChainInkCallVault'), buyback: abi('ChainBuyback'), opt: abi('ChainInkOptions') };
+const A = { oracle: abi('ChainInkOracle'), cash: abi('ChainInkCashOptions'), vault: abi('ChainInkCallVault'), buyback: abi('ChainBuyback'), opt: abi('ChainInkOptions'), splitter: abi('ChainInkFeeSplitter') };
 const ERC20 = [{ type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ type: 'address' }], outputs: [{ type: 'uint256' }] }];
 const WRAPPER = [{ type: 'function', name: 'convertToAssets', stateMutability: 'view', inputs: [{ type: 'uint256' }], outputs: [{ type: 'uint256' }] }];
 const ONE = 10n ** 18n;
@@ -177,21 +182,33 @@ async function runVault(sym, vault, now) {
   await send(`${sym} vault: write ${formatUnits(free, eq.decimals)} ${sym} calls, strike ${K}, premium ${premium.toFixed(2)}`, vault, 'vault', 'startRound', [strikeRaw, premiumRaw]);
 }
 
-// ─── 4: buyback ───────────────────────────────────────────────────────────────
+// ─── 4: fees ──────────────────────────────────────────────────────────────────
+
+async function fees() {
+  const pending = await read(C.splitter, 'splitter', 'pending');
+  if (pending < SPLIT_MIN) return;
+  await send(`fees: split ${formatUnits(pending, USDG.decimals)} USDG between stakers and the buyback`, C.splitter, 'splitter', 'split', []);
+}
+
+// ─── 5: buyback ───────────────────────────────────────────────────────────────
 
 async function buyback() {
-  const sources = [C.options, C.cashOptions].filter(Boolean);
-  const credits = await Promise.all(sources.map((s) => read(s, s === C.cashOptions ? 'cash' : 'opt', 'credit', [USDG.address, C.buyback])));
-  if (credits.some((c) => c > 0n)) await send('buyback: collect fees', C.buyback, 'buyback', 'collect', [sources]);
   const chain = await read(C.buyback, 'buyback', 'chain');
   if (chain === '0x0000000000000000000000000000000000000000') return;
   const bal = await pub.readContract({ address: USDG.address, abi: ERC20, functionName: 'balanceOf', args: [C.buyback] });
   if (bal < BUYBACK_MIN) return;
   const maxPer = await read(C.buyback, 'buyback', 'maxPerBuy');
-  const amount = bal < maxPer ? bal : maxPer;
-  const { result: quote } = await pub.simulateContract({ account, address: C.buyback, abi: A.buyback, functionName: 'quote', args: [amount] });
+  const q = async (amt) => (await pub.simulateContract({ account, address: C.buyback, abi: A.buyback, functionName: 'quote', args: [amt] })).result;
+  // Keep price impact under BUYBACK_MAX_IMPACT_BPS: compare the rate against a 1 USDG probe and halve
+  // the buy until it fits. Thin pools get many small buys instead of one bad one.
+  const probe = 10n ** BigInt(USDG.decimals);
+  const ref = await q(probe);
+  let amount = bal < maxPer ? bal : maxPer;
+  let quote = await q(amount);
+  while (amount > BUYBACK_MIN && quote * probe * 10_000n < ref * amount * BigInt(10_000 - MAX_IMPACT)) { amount /= 2n; quote = await q(amount); }
+  if (quote * probe * 10_000n < ref * amount * BigInt(10_000 - MAX_IMPACT)) { log(`buyback: price impact above ${MAX_IMPACT / 100}% even at ${formatUnits(amount, USDG.decimals)} USDG; waiting for liquidity`); return; }
   const minOut = (quote * 995n) / 1000n;
-  await send(`buyback: ${formatUnits(amount, USDG.decimals)} USDG -> burn ~${formatUnits(quote, 18)} CHAIN`, C.buyback, 'buyback', 'buyAndBurn', [amount, minOut]);
+  await send(`buyback: ${formatUnits(amount, USDG.decimals)} USDG -> burn ~${formatUnits(quote, 18)} tokens`, C.buyback, 'buyback', 'buyAndBurn', [amount, minOut]);
 }
 
 // ─── Loop ─────────────────────────────────────────────────────────────────────
@@ -210,6 +227,7 @@ async function pass() {
   await step('push prices', () => pushPrices(prices, maxDev, now));
   await step('settlement', () => settle(prices, maxDev, now));
   for (const [sym, vault] of Object.entries(C.vaults || {})) { await step(`${sym} vault`, () => runVault(sym, vault, now)); await pause(1500); }
+  await step('fees', fees);
   await step('buyback', buyback);
 }
 

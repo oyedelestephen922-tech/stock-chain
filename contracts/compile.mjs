@@ -5,11 +5,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import solc from 'solc';
 
-// The core build. Do not add files here: the 7 deployed contracts are verified against exactly this input.
-export const SOURCES = ['ChainInkOptions.sol', 'ChainInkOracle.sol', 'ChainInkCashOptions.sol', 'ChainInkCallVault.sol', 'ChainBuyback.sol'];
-// Built and verified on its own, so adding it changed nothing for the core contracts.
-export const AIRDROP_SOURCES = ['ChainInkAirdrop.sol'];
-const BUILDS = [SOURCES, AIRDROP_SOURCES];
+// Every ChainInk contract, built together. verify-all.mjs sends exactly this input.
+export const SOURCES = ['ChainInkOptions.sol', 'ChainInkOracle.sol', 'ChainInkCashOptions.sol', 'ChainInkCallVault.sol', 'ChainBuyback.sol',
+  'ChainInkStaking.sol', 'ChainInkFeeSplitter.sol', 'ChainInkAirdrop.sol'];
+const BUILDS = [SOURCES];
 
 /**
  * Line endings are part of the source hash solc embeds in the bytecode, and Git on Windows checks

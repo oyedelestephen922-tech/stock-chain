@@ -28,13 +28,27 @@ export const UNISWAP = {
   v3Factory: '0x640887A9ba3A9C53Ed27D0F7e8246A4F933f3424',
   quoterV2: '0x96b572D2d880cf2Fa2563651BD23ADE6f5516652',
   swapRouter02: '0x177778F19E89dD1012BdBe603F144088A95C4B53',
-  // v4 + Universal Router: used by the $CHAIN buyback when $CHAIN trades on a v4 pool
+  // v4 + Universal Router: used by the token buyback when the token trades on a v4 pool
   poolManager: '0x360e68faccca8ca495c1b759fd9eee466db9fb32',
   stateView: '0x76fd297e2d437cd7f76d50f01afe6160f86e9990',
   v4Quoter: '0x8928074CA1b241D8Ec02815881c1Af11E8bC5219',
   universalRouter: '0x661E93cca42AfacB172121EF892830cA3b70F08d',
   permit2: '0x000000000022D473030F116dDEE9F6B43aC78BA3',
 };
+
+// Deep Uniswap v4 paths out of USDG, for the token buyback (read from the pools' Initialize events on
+// 2027-01-01). Launchpad tokens usually trade against native ETH on v4, and on Ink USDG only reaches ETH in
+// depth through USDC: USDG/USDC (~$99k, dynamic fee, hook) then ETH/USDC 0.035% (~$36k). The thin
+// USDG/WETH v3 pool is not used. scripts/token-set.mjs tries each path in front of the token's own pool.
+const USDC_INK = '0x2D270e6886d130D724215A266106e6832161EAEd';
+const NATIVE = '0x0000000000000000000000000000000000000000';
+export const V4_BRIDGES = [
+  { to: USDC_INK, label: 'USDC', hops: [{ intermediateCurrency: USDC_INK, fee: 0x800000, tickSpacing: 1, hooks: '0xe449E013004DB4a5681E9622ca10c5Ba0eA610cc', hookData: '0x' }] },
+  { to: NATIVE, label: 'USDC→ETH', hops: [
+    { intermediateCurrency: USDC_INK, fee: 0x800000, tickSpacing: 1, hooks: '0xe449E013004DB4a5681E9622ca10c5Ba0eA610cc', hookData: '0x' },
+    { intermediateCurrency: NATIVE, fee: 350, tickSpacing: 5, hooks: NATIVE, hookData: '0x' },
+  ] },
+];
 
 export const POOL_FEE = 500; // 0.05% tier, used by every listed pool
 
@@ -59,7 +73,7 @@ export const EQUITIES = [
 export const EQUITY_BY_SYMBOL = Object.fromEntries(EQUITIES.map((e) => [e.symbol, e]));
 export const EQUITY_BY_ADDRESS = Object.fromEntries(EQUITIES.map((e) => [e.address.toLowerCase(), e]));
 
-// The project token on Ink, launched 2026-12-26 on hookit.fun (checked on-chain: CHAININK, 18 decimals,
-// 1,000,000,000 supply, Uniswap v4 pool against ETH). While `address` is empty the site shows a "coming soon"
-// notice linking to the launchpad. At launch set `address` (and call setChainV3/V4 on ChainBuyback).
-export const CHAIN_TOKEN = { symbol: 'CHAININK', address: '0x164639422b0Ad96418a84BCFB554A42AE7F33698', launchpad: 'https://www.hookit.fun', launchpadName: 'hookit.fun' };
+// The ChainInk token. Not launched yet: set `symbol` and `address` here after launch, and set it once on
+// ChainInkStaking (setStakeToken), ChainInkAirdrop (setToken) and ChainBuyback (setChainV3/V4).
+// While `address` is empty the site shows no token address anywhere.
+export const CHAIN_TOKEN = { symbol: '', address: '', launchpad: '', launchpadName: '' };

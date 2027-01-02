@@ -64,7 +64,7 @@ export default function Vaults() {
               <div><h4>No keeper needed to leave</h4><p>Closing a finished round and processing the queues are open to anyone, from this page. If the keeper stopped, an unsettled round turns void after 72 hours and everyone gets their stock back.</p></div>
             </div>
           </section>
-          <p className="disclaimer">Premiums are not guaranteed: if nobody buys the week’s call, there is no premium. If the stock rallies past the strike, the vault gives up part of that gain. A {vaults?.[0] ? vaults[0].perfFeeBps / 100 : 10}% performance fee on premium funds the $CHAIN buyback.</p>
+          <p className="disclaimer">Premiums are not guaranteed: if nobody buys the week’s call, there is no premium. If the stock rallies past the strike, the vault gives up part of that gain. A {vaults?.[0] ? vaults[0].perfFeeBps / 100 : 10}% performance fee on premium goes half to stakers, half to the token buyback.</p>
         </div>
       </section>
     </>

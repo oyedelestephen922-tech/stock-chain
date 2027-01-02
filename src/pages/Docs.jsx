@@ -4,7 +4,7 @@ import { NETWORK, explorerAddressUrl } from '../config/network';
 import { isDemoMarketData } from '../services/marketData';
 
 const SECTIONS = [
-  ['overview', 'Overview'], ['markets', 'Markets'], ['trading', 'Spot trading'], ['options', 'Options'], ['vaults', 'Vaults'], ['keeper', 'Keeper and oracle'], ['buyback', '$CHAIN buyback'], ['fees', 'Fees'],
+  ['overview', 'Overview'], ['markets', 'Markets'], ['trading', 'Spot trading'], ['options', 'Options'], ['vaults', 'Vaults'], ['keeper', 'Keeper and oracle'], ['staking', 'Staking'], ['buyback', 'Buyback'], ['airdrop', 'Airdrop'], ['fees', 'Fees'],
   ['contracts', 'Contracts and tokens'], ['risks', 'Risks'], ['security', 'Security'], ['data', 'Data sources'], ['faq', 'FAQ'],
 ];
 
@@ -74,19 +74,43 @@ function Content({ id }) {
           <dt>Prices</dt><dd>It publishes each token’s price to ChainInkOracle: the exchange price of the share times the token’s on-chain xStock ratio. The contract rejects any price more than 10% (the configured maximum, hard-capped at 20%) from the live Uniswap pool price.</dd>
           <dt>Settlement</dt><dd>After each Friday’s close it records one settlement price per stock, once, within 72 hours, under the same check.</dd>
           <dt>Vaults</dt><dd>It closes rounds, processes queues and starts next week’s covered call within the vault’s limits.</dd>
-          <dt>Buyback</dt><dd>It collects fees and buys and burns $CHAIN, within the buyback contract’s limits.</dd>
+          <dt>Fees</dt><dd>It splits collected fees between stakers and the buyback, and buys and burns the ChainInk token within the buyback contract’s limits.</dd>
           <dt>What it cannot do</dt><dd>Move anyone’s collateral or deposits, change fees, or block claims and withdrawals. If it stops, options and rounds void after 72 hours and everyone is made whole.</dd>
         </dl>
         <p><strong>Trust:</strong> within the 10% band the keeper’s price decides cash-settled payouts. A stolen keeper key could skew one week’s settlement by up to that band. The physical market has no such dependency.</p>
       </>);
+    case 'staking':
+      return (<>
+        <h1>Staking</h1>
+        <p>Stake the ChainInk token in ChainInkStaking and earn USDG from the protocol’s fees.</p>
+        <ul>
+          <li><strong>Where the USDG comes from:</strong> every options fee and vault performance fee goes to ChainInkFeeSplitter. Half is sent to stakers, half to the buyback. While nobody is staking, all of it goes to the buyback.</li>
+          <li><strong>Streamed over 7 days:</strong> each payment is paid out second by second over a week, pro rata to stake. Staking just before a payment and leaving right after earns almost nothing, so long-term stakers are not diluted.</li>
+          <li><strong>No lock-up:</strong> stake, unstake and claim whenever you like. Nobody, the team included, can move staked tokens or earned USDG anywhere but back to the staker.</li>
+          <li><strong>Nothing is lost:</strong> rewards that would have streamed while nobody was staking roll into the next stream.</li>
+          <li><strong>Not a promise of yield:</strong> what stakers earn depends entirely on how much fee the protocol takes. No fees, no rewards.</li>
+        </ul>
+        <p>The token is set once after it launches and can never be changed.</p>
+      </>);
+    case 'airdrop':
+      return (<>
+        <h1>Airdrop</h1>
+        <p>ChainInkAirdrop hands out the ChainInk token in rounds. Each round is a list of wallets and amounts, locked on-chain when the round starts.</p>
+        <ul>
+          <li>The round’s tokens move into the contract when it starts, so every round is fully funded.</li>
+          <li>Nobody can change a round’s list, total or deadline after it starts.</li>
+          <li>Each listed wallet claims its own amount once, on the <a href="#/airdrop">Airdrop page</a>, paying only gas. Claiming never asks you to approve tokens.</li>
+          <li>After the deadline only the unclaimed tokens can go back to the team.</li>
+        </ul>
+      </>);
     case 'buyback':
       return (<>
-        <h1>$CHAIN buyback and burn</h1>
-        <p>All protocol fees (the fee on option premiums in both markets and the vaults’ performance fee) are paid in USDG to ChainBuyback. The keeper uses them to buy $CHAIN on Uniswap (v3 or v4, directly or through ETH, wherever $CHAIN trades) and burns what it buys, through the token’s burn function or by sending it to 0x…dEaD.</p>
+        <h1>Token buyback and burn</h1>
+        <p>The buyback’s share of protocol fees (half, see <a href="#/docs/staking">Staking</a>) goes to ChainBuyback in USDG. The keeper uses it to buy the ChainInk token on Uniswap (v3 or v4, directly or through ETH, wherever the token trades) and burns what it buys, through the token’s burn function or by sending it to 0x…dEaD.</p>
         <ul>
           <li>The contract asks Uniswap’s quoter for the price itself and rejects any buy whose minimum is more than 3% worse.</li>
           <li>Each buy is capped (default 1,000 USDG), so buybacks are spread over time.</li>
-          <li>The $CHAIN token is set once and can never be changed. After that, the USDG can only leave by buying $CHAIN. If liquidity moves, the owner can point the buyback at another Uniswap pool for the same token; every buy is still checked against Uniswap’s own quote.</li>
+          <li>The token is set once, after it launches, and can never be changed. After that, the USDG can only leave by buying the token. If liquidity moves, the owner can point the buyback at another Uniswap pool for the same token; every buy is still checked against Uniswap’s own quote.</li>
           <li>Totals spent and burned are public on the contract and on the home page.</li>
         </ul>
       </>);
@@ -97,7 +121,7 @@ function Content({ id }) {
           <dt>Spot trades</dt><dd>No ChainInk fee. You pay the Uniswap pool fee (0.05%), which is already inside the quote, plus a little {NETWORK.nativeCurrency.symbol} gas.</dd>
           <dt>Options</dt><dd>A protocol fee on premium in both markets, shown on the Options page and readable from each contract (<code>feeBps</code>, currently 1%). Hard-capped in code at 2%. No fee on exercise, claims, cancels or withdrawals.</dd>
           <dt>Vaults</dt><dd>A performance fee on premium earned (currently 10%, capped at 20%). No deposit or withdrawal fee.</dd>
-          <dt>Where fees go</dt><dd>Every fee goes to the $CHAIN buyback contract and is used to buy and burn $CHAIN.</dd>
+          <dt>Where fees go</dt><dd>Every fee goes to ChainInkFeeSplitter: half is streamed to stakers in USDG, half buys and burns the ChainInk token. While nobody is staking, all of it goes to the buyback.</dd>
         </dl>
       </>);
     case 'contracts':
@@ -184,7 +208,8 @@ function Content({ id }) {
           <li><strong>Spot:</strong> buy and sell {EQUITIES.map((e) => e.symbol).join(', ')} against USDG, routed straight through Uniswap v3.</li>
           <li><strong>Options:</strong> weekly cash-settled options settled at Friday’s close, or physical options you exercise yourself. Fully collateralised either way.</li>
           <li><strong>Vaults:</strong> deposit a stock and earn the premium from a covered call written every week.</li>
-          <li><strong>$CHAIN:</strong> every protocol fee buys and burns $CHAIN.</li>
+          <li><strong>Staking:</strong> stake the ChainInk token and earn USDG from protocol fees.</li>
+          <li><strong>Buyback and burn:</strong> the other half of every fee buys and burns the ChainInk token.</li>
         </ul>
         <p>Your assets stay in your wallet until you sign. Every address involved is listed under <a href="#/docs/contracts">Contracts and tokens</a>.</p>
       </>);
